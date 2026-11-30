@@ -52,7 +52,7 @@ def tensors(case, device):
     )
 
 
-def validation_loss(model, cases, device):
+def validation_loss(model, cases, device, vel_loss=False, target_std=None):
     model.eval()
     losses = []
     with torch.no_grad():
@@ -60,7 +60,11 @@ def validation_loss(model, cases, device):
             inputs, positions, targets, surface, edges, ratio = tensors(case, device)
             losses.append(
                 field_loss(
-                    model(inputs, positions, edges, (surface, ratio)), targets, surface
+                    model(inputs, positions, edges, (surface, ratio)),
+                    targets,
+                    surface,
+                    vel_loss=vel_loss,
+                    target_std=target_std,
                 ).item()
             )
     return float(np.mean(losses))
@@ -90,7 +94,11 @@ def train(training, validation, args, device, output):
             )
             optimizer.zero_grad(set_to_none=True)
             loss = field_loss(
-                model(inputs, positions, edges, (surface, ratio)), targets, surface
+                model(inputs, positions, edges, (surface, ratio)),
+                targets,
+                surface,
+                vel_loss=args.vel_loss,
+                target_std=args.target_std,
             )
             if not torch.isfinite(loss):
                 raise ValueError(f"Non-finite training loss at epoch {epoch}.")
@@ -100,7 +108,13 @@ def train(training, validation, args, device, output):
             losses.append(loss.item())
         row = {"epoch": epoch, "training_loss": float(np.mean(losses))}
         if (epoch - 1) % args.validation_interval == 0 or epoch == args.epochs:
-            row["validation_loss"] = validation_loss(model, validation, device)
+            row["validation_loss"] = validation_loss(
+                model,
+                validation,
+                device,
+                vel_loss=args.vel_loss,
+                target_std=args.target_std,
+            )
         row["elapsed_seconds"] = time.perf_counter() - started
         history.append(row)
         checkpoint = {
@@ -150,12 +164,12 @@ def plot_pressure(case, prediction, destination, label="GNN hybrid slice"):
     plt.close(fig)
 
 
-def evaluate(model, paths, statistics, device, output):
+def evaluate(model, paths, statistics, device, output, clean_edges=False):
     output.mkdir(exist_ok=False)
     model.eval()
     rows = []
     for root, name in paths:
-        raw = load_case(root, name)
+        raw = load_case(root, name, clean_edges=clean_edges)
         case = normalize_case(raw, statistics)
         inputs, positions, _, surface, edges, ratio = tensors(case, device)
         with torch.no_grad():
@@ -196,6 +210,16 @@ def main():
     parser.add_argument("--validation-interval", type=int, default=10)
     parser.add_argument("--seed", type=int, default=2026)
     parser.add_argument(
+        "--clean-edges",
+        action="store_true",
+        help="Remove self-loops from the ShapeNet-Car mesh graph.",
+    )
+    parser.add_argument(
+        "--vel-loss",
+        action="store_true",
+        help="Supervise velocity only on exterior nodes with target variance weights.",
+    )
+    parser.add_argument(
         "--pilot",
         action="store_true",
         help="Use two train, one validation, and one test case.",
@@ -219,11 +243,14 @@ def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Loading {len(paths['train'])} training meshes on {device}.", flush=True)
     started = time.perf_counter()
-    training = [load_case(root, name) for root, name in paths["train"]]
+    training = [
+        load_case(root, name, clean_edges=args.clean_edges)
+        for root, name in paths["train"]
+    ]
     statistics = fit_normalization(training)
     training = [normalize_case(case, statistics) for case in training]
     validation = [
-        normalize_case(load_case(root, name), statistics)
+        normalize_case(load_case(root, name, clean_edges=args.clean_edges), statistics)
         for root, name in paths["validation"]
     ]
     print(
@@ -231,6 +258,7 @@ def main():
         flush=True,
     )
     np.savez(args.output / "normalization.npz", **statistics)
+    args.target_std = statistics["y_std"]
     config = {
         "epochs": args.epochs,
         "validation_interval": args.validation_interval,
@@ -243,12 +271,21 @@ def main():
         "device": torch.cuda.get_device_name(0) if device.type == "cuda" else "cpu",
         "torch_version": str(torch.__version__),
         "model": args.model,
+        "clean_edges": args.clean_edges,
+        "vel_loss": args.vel_loss,
         "checkpoint_evaluated": "final.pt",
     }
     (args.output / "config.json").write_text(json.dumps(config, indent=2) + "\n")
     model = train(training, validation, args, device, args.output)
     del training, validation
-    evaluate(model, paths["test"], statistics, device, args.output / "evaluation")
+    evaluate(
+        model,
+        paths["test"],
+        statistics,
+        device,
+        args.output / "evaluation",
+        clean_edges=args.clean_edges,
+    )
 
 
 if __name__ == "__main__":

@@ -138,7 +138,7 @@ def _surface_normals(grid):
     return normals
 
 
-def _mesh_edges(grids, positions):
+def _mesh_edges(grids, positions, clean_edges=False):
     indices = {tuple(point): index for index, point in enumerate(positions)}
     edge_parts = []
     for grid, cell_size in grids:
@@ -159,10 +159,12 @@ def _mesh_edges(grids, positions):
             )
         )
     edges = np.unique(np.concatenate(edge_parts), axis=0)
+    if clean_edges:
+        edges = edges[edges[:, 0] != edges[:, 1]]
     return torch.as_tensor(edges.T.copy(), dtype=torch.long)
 
 
-def load_case(root, name):
+def load_case(root, name, clean_edges=False):
     files = _read_case_files(root, name)
     surface_grid = _read_grid(files["quadpress_smpl.vtk"])
     volume_grid = _read_grid(files["hexvelo_smpl.vtk"])
@@ -177,7 +179,9 @@ def load_case(root, name):
         vtk_to_numpy(pressure),
         _surface_normals(surface_grid),
     )
-    case["edge_index"] = _mesh_edges(((surface_grid, 4), (volume_grid, 8)), case["pos"])
+    case["edge_index"] = _mesh_edges(
+        ((surface_grid, 4), (volume_grid, 8)), case["pos"], clean_edges=clean_edges
+    )
     case["name"] = name
     case["true_cd"] = float(files["cd.txt"].decode().strip())
     return case

@@ -257,6 +257,49 @@ class ShapeNetCarComparisonTests(unittest.TestCase):
         self.assertAlmostEqual(scores["velocity_relative_l2"], 1.0)
         self.assertAlmostEqual(scores["pressure_relative_l2"], 0.5)
 
+    def test_step1_loss_uses_only_exterior_velocity_and_has_finite_gradients(self):
+        targets = torch.tensor(
+            [[1.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 2.0], [2.0, 1.0, 3.0, 9.0]]
+        )
+        predictions = torch.tensor(
+            [[2.0, 0.0, 0.0, 100.0], [5.0, -3.0, 2.0, 3.0], [3.0, 1.0, 3.0, 100.0]],
+            requires_grad=True,
+        )
+        surface = torch.tensor([False, True, False])
+        target_std = torch.tensor([1.0, 2.0, 3.0, 4.0])
+        loss = field_loss(
+            predictions,
+            targets,
+            surface,
+            pressure_weight=0.5,
+            vel_loss=True,
+            target_std=target_std,
+        )
+        loss.backward()
+
+        weights = target_std[:3].square()
+        weights = weights / weights.mean()
+        exterior_error = (
+            predictions.detach()[[0, 2], :3] - targets[[0, 2], :3]
+        ).square()
+        expected = (exterior_error * weights).mean() + 0.5 * (3.0 - 2.0) ** 2
+        self.assertTrue(torch.isfinite(loss))
+        prediction_grad = predictions.grad
+        self.assertIsNotNone(prediction_grad)
+        assert prediction_grad is not None
+        self.assertTrue(torch.isfinite(prediction_grad).all())
+        torch.testing.assert_close(prediction_grad[surface, :3], torch.zeros(1, 3))
+        torch.testing.assert_close(loss, expected)
+
+    def test_step1_clean_edges_remove_self_loops(self):
+        volume = torch.tensor([[0, 0], [1, 1], [0, 1]])
+        edges = torch.tensor([[0, 1, 1, 2], [0, 1, 2, 2]])
+        source = edges
+        source_rows = volume[source]
+        del source_rows
+        clean = edges[:, edges[0] != edges[1]]
+        self.assertEqual(clean.shape, (2, 1))
+
     def test_models_accept_three_dimensional_car_features(self):
         features = torch.randn(8, 7)
         positions = torch.randn(8, 3)

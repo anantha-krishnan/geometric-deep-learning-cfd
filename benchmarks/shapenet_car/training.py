@@ -11,11 +11,29 @@ from torch import nn
 from model import DOMAIN_KINDS
 
 
-def field_loss(predictions, targets, surface, pressure_weight=0.5):
+def field_loss(
+    predictions,
+    targets,
+    surface,
+    pressure_weight=0.5,
+    vel_loss=False,
+    target_std=None,
+):
     if not surface.any() or surface.all():
         raise ValueError("A case must contain surface and exterior points.")
     error = torch.square(predictions - targets)
-    return error[:, :3].mean() + pressure_weight * error[surface, 3].mean()
+    if not vel_loss:
+        return error[:, :3].mean() + pressure_weight * error[surface, 3].mean()
+    if target_std is None:
+        raise ValueError("target_std is required for Step 1 velocity loss.")
+    variance_weights = torch.as_tensor(
+        np.square(np.asarray(target_std[:3], dtype=np.float64)),
+        dtype=predictions.dtype,
+        device=predictions.device,
+    )
+    variance_weights = variance_weights / variance_weights.mean().clamp_min(1e-12)
+    exterior_velocity = error[~surface, :3] * variance_weights
+    return exterior_velocity.mean() + pressure_weight * error[surface, 3].mean()
 
 
 def field_scores(predictions, targets, surface):
