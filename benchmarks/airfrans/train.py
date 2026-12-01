@@ -14,19 +14,26 @@ from benchmarks.airfrans.data import (
     induced_subgraph,
     load_case,
     normalize_case,
+    scale_targets,
 )
 from benchmarks.airfrans.training import MODEL_KINDS, BenchmarkModel, physics_loss
 
 
-def load_training_data(root, splits):
+def load_training_data(root, splits, dimensionless_targets=False):
     started = time.perf_counter()
     training = [load_case(root, name) for name in splits["train"]]
+    raw_statistics = fit_normalization(training)
+    if dimensionless_targets:
+        training = [scale_targets(case) for case in training]
     statistics = fit_normalization(training)
+    if dimensionless_targets:
+        statistics["raw_y_mean"] = raw_statistics["y_mean"]
+        statistics["raw_y_std"] = raw_statistics["y_std"]
     training = [normalize_case(case, statistics) for case in training]
-    validation = [
-        normalize_case(load_case(root, name), statistics)
-        for name in splits["validation"]
-    ]
+    validation_raw = [load_case(root, name) for name in splits["validation"]]
+    if dimensionless_targets:
+        validation_raw = [scale_targets(case) for case in validation_raw]
+    validation = [normalize_case(case, statistics) for case in validation_raw]
     print(
         f"Loaded {len(training)} training and {len(validation)} validation cases in {time.perf_counter() - started:.1f}s",
         flush=True,
@@ -34,10 +41,28 @@ def load_training_data(root, splits):
     return training, validation, statistics
 
 
-def sample_case(case, size, rng, device, include_edges=False, include_domain=False):
+def sample_case(
+    case,
+    size,
+    rng,
+    device,
+    include_edges=False,
+    include_domain=False,
+    keep_all_surface=False,
+):
     if len(case["x"]) < size:
         raise ValueError(f"{case['name']} has fewer than {size} nodes.")
-    indices = rng.choice(len(case["x"]), size, replace=False)
+    if keep_all_surface:
+        surf_idx = np.flatnonzero(case["surface"])
+        ext_idx = np.flatnonzero(~case["surface"])
+        if len(surf_idx) >= size:
+            raise ValueError(
+                f"{case['name']} has {len(surf_idx)} surface nodes >= sample size {size}."
+            )
+        ext_sample = rng.choice(ext_idx, size - len(surf_idx), replace=False)
+        indices = np.concatenate((surf_idx, ext_sample))
+    else:
+        indices = rng.choice(len(case["x"]), size, replace=False)
     edge_index = None
     if include_edges:
         if "edge_index" not in case:
@@ -62,7 +87,7 @@ def sample_case(case, size, rng, device, include_edges=False, include_domain=Fal
     return sample
 
 
-def validation_loss(model, cases, sample_size, seed, device):
+def validation_loss(model, cases, sample_size, seed, device, keep_all_surface=False):
     rng = np.random.default_rng(seed)
     model.eval()
     losses = []
@@ -75,6 +100,7 @@ def validation_loss(model, cases, sample_size, seed, device):
                 device,
                 include_edges=model.uses_graph,
                 include_domain=True,
+                keep_all_surface=keep_all_surface,
             )
             losses.append(
                 physics_loss(
@@ -108,6 +134,7 @@ def train_model(kind, training, validation, statistics, args, device, output):
                 device,
                 include_edges=model.uses_graph,
                 include_domain=True,
+                keep_all_surface=args.keep_all_surface,
             )
             optimizer.zero_grad(set_to_none=True)
             loss = physics_loss(
@@ -126,7 +153,12 @@ def train_model(kind, training, validation, statistics, args, device, output):
             or epoch + 1 == args.epochs
         ):
             row["validation_loss"] = validation_loss(
-                model, validation, args.points, args.seed + 1, device
+                model,
+                validation,
+                args.points,
+                args.seed + 1,
+                device,
+                keep_all_surface=args.keep_all_surface,
             )
         row["elapsed_seconds"] = time.perf_counter() - started
         history.append(row)
@@ -164,6 +196,16 @@ def main():
     parser.add_argument("--seed", type=int, default=2026)
     parser.add_argument("--pilot", action="store_true")
     parser.add_argument(
+        "--keep-all-surface",
+        action="store_true",
+        help="Retain 100% of wall surface nodes in every sampled subset.",
+    )
+    parser.add_argument(
+        "--dimensionless-targets",
+        action="store_true",
+        help="Train on dimensionless targets (U/U_inf, C_p = 2p/U_inf^2, nu_t/U_inf).",
+    )
+    parser.add_argument(
         "--models",
         nargs="+",
         choices=MODEL_KINDS,
@@ -179,13 +221,17 @@ def main():
     if args.pilot:
         splits = {"train": splits["train"][:2], "validation": splits["validation"][:1]}
     args.output.mkdir(parents=True, exist_ok=False)
-    training, validation, statistics = load_training_data(args.data, splits)
+    training, validation, statistics = load_training_data(
+        args.data, splits, dimensionless_targets=args.dimensionless_targets
+    )
     np.savez(args.output / "normalization.npz", **statistics)
     config = {
         "epochs": args.epochs,
         "points": args.points,
         "seed": args.seed,
         "pilot": args.pilot,
+        "keep_all_surface": args.keep_all_surface,
+        "dimensionless_targets": args.dimensionless_targets,
         "split_path": str(args.splits.resolve()),
         "reference_path": str(args.reference.resolve()),
         "torch_version": str(torch.__version__),

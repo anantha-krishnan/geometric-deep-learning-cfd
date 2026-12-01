@@ -6,7 +6,15 @@ from model import DomainBranch
 
 @pytest.mark.parametrize("dimension", [2, 3])
 @pytest.mark.parametrize(
-    "kind", ["volume", "surface", "nearwall", "geometry", "geometry_norm"]
+    "kind",
+    [
+        "volume",
+        "surface",
+        "nearwall",
+        "geometry",
+        "geometry_norm",
+        "surface_geometry",
+    ],
 )
 def test_branch_conditions_volume(kind, dimension):
     positions = torch.randn(10, dimension)

@@ -194,7 +194,14 @@ class SliceGlobalAttention(nn.Module):
 
 DOMAIN_KINDS = {
     f"gnn_hybrid_slice_{name}": name
-    for name in ("volume", "surface", "nearwall", "geometry", "geometry_norm")
+    for name in (
+        "volume",
+        "surface",
+        "nearwall",
+        "geometry",
+        "geometry_norm",
+        "surface_geometry",
+    )
 }
 
 
@@ -218,6 +225,12 @@ class DomainBranch(nn.Module):
             self.operator = nn.Sequential(
                 nn.Linear(dimension * 2, width), nn.ReLU(), nn.Linear(width, width)
             )
+        elif kind == "surface_geometry":
+            self.geometry_operator = nn.Sequential(
+                nn.Linear(dimension, width), nn.ReLU(), nn.Linear(width, width)
+            )
+            self.geometry_broadcast = nn.Linear(width, width)
+            self.operator = TransolverBlock(width, 16, heads, mlp_ratio=2)
         else:
             raise ValueError(f"Unknown domain branch: {kind}")
         self.broadcast = nn.Linear(width, width)
@@ -242,6 +255,10 @@ class DomainBranch(nn.Module):
             geom_in = torch.cat((pts_norm, normals[surface]), dim=-1)
             shape = self.operator(geom_in).amax(dim=0)
             return hidden + self.broadcast(shape)
+        if self.kind == "surface_geometry":
+            points = positions[surface]
+            shape = self.geometry_operator(points - points.mean(dim=0)).amax(dim=0)
+            hidden = hidden + self.geometry_broadcast(shape)
         mask = ~surface if self.kind == "volume" else surface
         if self.kind == "nearwall":
             mask = surface | (distance_ratio <= 0.02)

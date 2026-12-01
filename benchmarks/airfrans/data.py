@@ -128,6 +128,17 @@ def fit_normalization(cases):
     return statistics
 
 
+def target_scale(name):
+    """Per-case physical scales [U_inf, U_inf, 0.5 * U_inf^2, U_inf] (chord = 1)."""
+    speed = float(parse_case(name)["speed"])
+    return np.array([speed, speed, 0.5 * speed**2, speed], dtype=np.float32)
+
+
+def scale_targets(case):
+    """Return a copy of case with dimensionless targets (U/U_inf, C_p, nu_t/U_inf)."""
+    return {**case, "y": (case["y"] / target_scale(case["name"])).astype(np.float32)}
+
+
 def normalize_case(case, statistics):
     return {
         **case,

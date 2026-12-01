@@ -14,7 +14,7 @@ import pyvista as pv
 import torch
 from scipy.stats import spearmanr
 
-from benchmarks.airfrans.data import load_case, normalize_case
+from benchmarks.airfrans.data import load_case, normalize_case, target_scale
 from benchmarks.airfrans.evaluation import (
     force_coefficients,
     predict_full,
@@ -113,7 +113,17 @@ def plot_case(case, predictions, path):
     plt.close(figure)
 
 
-def evaluate_case(name, root, models, statistics, sample_size, seed, device):
+def evaluate_case(
+    name,
+    root,
+    models,
+    statistics,
+    sample_size,
+    seed,
+    device,
+    keep_all_surface=False,
+    dimensionless_targets=False,
+):
     raw = load_case(root, name)
     case = normalize_case(raw, statistics)
     internal = pv.read(root / name / f"{name}_internal.vtu")
@@ -126,10 +136,26 @@ def evaluate_case(name, root, models, statistics, sample_size, seed, device):
     for kind, model in models.items():
         started = time.perf_counter()
         normalized, passes = predict_full(
-            model, case, statistics, sample_size, seed, device
+            model,
+            case,
+            statistics,
+            sample_size,
+            seed,
+            device,
+            keep_all_surface=keep_all_surface,
         )
-        scores = pressure_scores(normalized, case["y"], case["surface"])
         values = normalized * (statistics["y_std"] + 1e-8) + statistics["y_mean"]
+        if dimensionless_targets:
+            values = values * target_scale(name)
+            raw_mean = statistics["raw_y_mean"]
+            raw_std = statistics["raw_y_std"] + 1e-8
+            scores = pressure_scores(
+                (values - raw_mean) / raw_std,
+                (raw["y"] - raw_mean) / raw_std,
+                raw["surface"],
+            )
+        else:
+            scores = pressure_scores(normalized, case["y"], case["surface"])
         values[raw["surface"], :2] = 0
         values[raw["surface"], 3] = 0
         force = force_coefficients(
@@ -220,6 +246,8 @@ def main():
             points,
             config["seed"] + index,
             device,
+            keep_all_surface=bool(config.get("keep_all_surface", False)),
+            dimensionless_targets=bool(config.get("dimensionless_targets", False)),
         )
         for kind, row in case_rows.items():
             rows[kind].append({"case": name, **row})

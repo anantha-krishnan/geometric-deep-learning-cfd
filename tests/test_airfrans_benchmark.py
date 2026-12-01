@@ -342,6 +342,56 @@ class AirfransEvaluationTests(unittest.TestCase):
         )
         self.assertIsNone(summary["reference"]["lift_spearman"])
 
+    def test_keep_all_surface_retains_every_wall_node_in_sampling_and_inference(self):
+        from benchmarks.airfrans.train import sample_case
+
+        surface = np.array([True, False, True, False, True, False, False, False])
+        case = {
+            "name": "dummy",
+            "x": np.arange(8 * 7, dtype=np.float32).reshape(8, 7),
+            "pos": np.arange(8 * 2, dtype=np.float32).reshape(8, 2),
+            "y": np.zeros((8, 4), dtype=np.float32),
+            "surface": surface,
+            "distance_ratio": np.linspace(0.0, 1.0, 8, dtype=np.float32),
+        }
+        rng = np.random.default_rng(7)
+        inputs, _, _, sampled_surface, _ = sample_case(
+            case, 5, rng, "cpu", keep_all_surface=True
+        )
+        self.assertEqual(len(inputs), 5)
+        self.assertEqual(int(sampled_surface.sum()), 3)
+
+        seen_surface_counts = []
+
+        class CountingModel(torch.nn.Module):
+            def forward(self, inputs, positions):
+                # First 3 entries in each subset are the 3 surface nodes.
+                seen_surface_counts.append(len(inputs))
+                return torch.ones((len(inputs), 4), device=inputs.device)
+
+        statistics = {"y_mean": np.zeros(4), "y_std": np.ones(4)}
+        preds, rounds = predict_full(
+            CountingModel(), case, statistics, 5, 42, "cpu", keep_all_surface=True
+        )
+        self.assertEqual(preds.shape, (8, 4))
+        self.assertGreaterEqual(rounds, 3)
+        self.assertTrue(all(n == 5 for n in seen_surface_counts))
+
+    def test_dimensionless_target_scaling_round_trips_to_physical_units(self):
+        from benchmarks.airfrans.data import scale_targets, target_scale
+
+        name = "airFoil2D_SST_40.0_5.0_1.0_2.0_0.0_10.0"
+        y = np.array(
+            [[40.0, 20.0, 800.0, 4.0], [0.0, 0.0, -1600.0, 0.0]], dtype=np.float32
+        )
+        scaled = scale_targets({"name": name, "y": y})
+        np.testing.assert_allclose(
+            scaled["y"], [[1.0, 0.5, 1.0, 0.1], [0.0, 0.0, -2.0, 0.0]], rtol=1e-6
+        )
+        np.testing.assert_allclose(
+            scaled["y"] * target_scale(name), y, rtol=1e-6, atol=1e-6
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

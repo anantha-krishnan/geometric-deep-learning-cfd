@@ -16,15 +16,29 @@ def pressure_scores(predictions, targets, surface):
 
 
 @torch.no_grad()
-def predict_full(model, case, statistics, sample_size, seed, device):
+def predict_full(
+    model, case, statistics, sample_size, seed, device, keep_all_surface=False
+):
     rng = np.random.default_rng(seed)
     count = len(case["x"])
     total = np.zeros((count, 4), dtype=np.float64)
     visits = np.zeros(count, dtype=np.int32)
     rounds = 0
+    surf_idx = np.flatnonzero(case["surface"]) if keep_all_surface else None
+    ext_idx = np.flatnonzero(~case["surface"]) if keep_all_surface else None
+    if keep_all_surface and len(surf_idx) >= min(sample_size, count):
+        raise ValueError(
+            f"Surface node count {len(surf_idx)} must be smaller than sample_size {sample_size}."
+        )
     model.eval()
     while np.any(visits == 0):
-        indices = rng.choice(count, min(sample_size, count), replace=False)
+        if keep_all_surface:
+            ext_budget = min(sample_size - len(surf_idx), len(ext_idx))
+            indices = np.concatenate(
+                (surf_idx, rng.choice(ext_idx, ext_budget, replace=False))
+            )
+        else:
+            indices = rng.choice(count, min(sample_size, count), replace=False)
         inputs = torch.as_tensor(case["x"][indices], device=device)
         positions = torch.as_tensor(case["pos"][indices], device=device)
         if getattr(model, "uses_graph", False):
