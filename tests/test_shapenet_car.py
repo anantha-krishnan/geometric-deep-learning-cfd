@@ -300,6 +300,92 @@ class ShapeNetCarComparisonTests(unittest.TestCase):
         clean = edges[:, edges[0] != edges[1]]
         self.assertEqual(clean.shape, (2, 1))
 
+    def test_step2_pressure_force_weights_and_loss_gradients(self):
+        import vtk
+
+        from benchmarks.shapenet_car.data import _surface_force_weights
+        from benchmarks.shapenet_car.training import (
+            pressure_force_loss,
+            pressure_force_scores,
+        )
+
+        # One 2x3 quad in the xy-plane (area = 6 along +z) plus one exterior node.
+        quad_pts = np.array(
+            [[0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [2.0, 3.0, 0.0], [0.0, 3.0, 0.0]],
+            dtype=np.float64,
+        )
+        grid = vtk.vtkUnstructuredGrid()
+        vtk_pts = vtk.vtkPoints()
+        for pt in quad_pts:
+            vtk_pts.InsertNextPoint(*pt)
+        grid.SetPoints(vtk_pts)
+        quad = vtk.vtkQuad()
+        for i in range(4):
+            quad.GetPointIds().SetId(i, i)
+        grid.InsertNextCell(quad.GetCellType(), quad.GetPointIds())
+
+        all_pos = np.vstack((np.array([[1.0, 1.0, 5.0]]), quad_pts)).astype(np.float32)
+        weights = _surface_force_weights(grid, all_pos)
+        np.testing.assert_allclose(weights[0], [0.0, 0.0, 0.0], atol=1e-6)
+        # Direct quad integration: p_cell * area_vec
+        pressures = np.array([999.0, 1.0, 2.0, 3.0, 4.0], dtype=np.float32)
+        lumped_force = (pressures[:, None] * weights).sum(axis=0)
+        direct_force = np.array([0.0, 0.0, pressures[1:].mean() * 6.0])
+        np.testing.assert_allclose(lumped_force, direct_force, rtol=1e-5, atol=1e-5)
+
+        targets = torch.zeros((5, 4), dtype=torch.float32)
+        targets[:, 3] = torch.as_tensor(pressures)
+        predictions = targets.clone()
+        predictions[1:, 3] = torch.tensor([2.0, 2.0, 3.0, 5.0])
+        predictions.requires_grad_(True)
+        surface = torch.tensor([False, True, True, True, True])
+        force_w = torch.as_tensor(weights)
+        f_loss = pressure_force_loss(predictions, targets, force_w)
+        # true mean p = 2.5 -> F_z = 15.0; pred mean p = 3.0 -> F_z = 18.0; rel sq = (3/15)^2 = 0.04
+        torch.testing.assert_close(f_loss, torch.tensor(0.04), rtol=1e-5, atol=1e-5)
+
+        total = field_loss(
+            predictions,
+            targets,
+            surface,
+            vel_loss=True,
+            target_std=np.ones(4),
+            force_loss_weight=0.5,
+            force_weights=force_w,
+            target_mean=np.zeros(4),
+        )
+        total.backward()
+        assert predictions.grad is not None
+        self.assertTrue(torch.isfinite(predictions.grad).all())
+        self.assertEqual(float(predictions.grad[0, 3]), 0.0)
+        self.assertGreater(float(predictions.grad[1:, 3].abs().sum()), 0.0)
+        f_scores = pressure_force_scores(
+            predictions.detach().numpy(), targets.numpy(), weights
+        )
+        self.assertAlmostEqual(f_scores["pressure_force_relative_l2"], 0.2, places=5)
+        self.assertAlmostEqual(f_scores["pressure_drag_relative_error"], 0.2, places=5)
+
+    def test_body_frame_features_are_translation_and_scale_invariant(self):
+        volume_points = np.array(
+            [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 2.0, 4.0], [1.0, 1.0, 2.0]]
+        )
+        velocity = np.ones((4, 3))
+        surface_points = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 2.0, 4.0]])
+        pressure = np.array([1.0, 2.0, 3.0])
+        normals = np.array([[0.0, 1.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])
+        base = build_case(
+            volume_points, velocity, surface_points, pressure, normals, body_frame=True
+        )
+        shifted_scaled = build_case(
+            volume_points * 2.5 + np.array([10.0, -5.0, 3.0]),
+            velocity,
+            surface_points * 2.5 + np.array([10.0, -5.0, 3.0]),
+            pressure,
+            normals,
+            body_frame=True,
+        )
+        np.testing.assert_allclose(base["x"], shifted_scaled["x"], rtol=1e-5, atol=1e-5)
+
     def test_models_accept_three_dimensional_car_features(self):
         features = torch.randn(8, 7)
         positions = torch.randn(8, 3)

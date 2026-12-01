@@ -10,7 +10,14 @@ from scipy import spatial
 from vtkmodules.util.numpy_support import vtk_to_numpy
 
 
-def build_case(volume_points, velocity, surface_points, pressure, surface_normals):
+def build_case(
+    volume_points,
+    velocity,
+    surface_points,
+    pressure,
+    surface_normals,
+    body_frame=False,
+):
     volume_points = np.asarray(volume_points)
     velocity = np.asarray(velocity)
     surface_points = np.asarray(surface_points)
@@ -66,12 +73,24 @@ def build_case(volume_points, velocity, surface_points, pressure, surface_normal
             np.concatenate((np.zeros(len(exterior_points)), pressure)),
         )
     )
+    surface_span = float(
+        np.max(surface_points.max(axis=0) - surface_points.min(axis=0))
+    )
+    l_ref = max(surface_span, 1e-8)
+    if body_frame:
+        center = surface_points.mean(axis=0)
+        node_pos = (positions - center) / l_ref
+        node_dist = distances / l_ref
+    else:
+        node_pos = positions
+        node_dist = distances
     return {
         "pos": positions.astype(np.float32),
+        "normals": directions.astype(np.float32),
         "distance_ratio": (distances / np.ptp(surface_points[:, 0]).clip(1e-8)).astype(
             np.float32
         ),
-        "x": np.column_stack((positions, distances, directions)).astype(np.float32),
+        "x": np.column_stack((node_pos, node_dist, directions)).astype(np.float32),
         "y": targets.astype(np.float32),
         "surface": surface,
     }
@@ -164,7 +183,28 @@ def _mesh_edges(grids, positions, clean_edges=False):
     return torch.as_tensor(edges.T.copy(), dtype=torch.long)
 
 
-def load_case(root, name, clean_edges=False):
+def _surface_force_weights(surface_grid, positions):
+    """Lump quad-face area vectors equally onto each face's four vertices."""
+    indices = {tuple(point): index for index, point in enumerate(positions)}
+    points = vtk_to_numpy(surface_grid.GetPoints().GetData()).astype(np.float64)
+    cell_array = surface_grid.GetCells()
+    offsets = vtk_to_numpy(cell_array.GetOffsetsArray())
+    if np.any(np.diff(offsets) != 4):
+        raise ValueError("Expected quad surface cells for pressure-force integration.")
+    cells = vtk_to_numpy(cell_array.GetConnectivityArray()).reshape(-1, 4)
+    area_vec = 0.5 * np.cross(
+        points[cells[:, 2]] - points[cells[:, 0]],
+        points[cells[:, 3]] - points[cells[:, 1]],
+    )
+    mapping = np.array([indices[tuple(point)] for point in points], dtype=np.int64)
+    nodes = mapping[cells]
+    weights = np.zeros((len(positions), 3), dtype=np.float64)
+    quarter_area = np.broadcast_to(0.25 * area_vec[:, None, :], (len(cells), 4, 3))
+    np.add.at(weights, nodes.ravel(), quarter_area.reshape(-1, 3))
+    return weights.astype(np.float32)
+
+
+def load_case(root, name, clean_edges=False, body_frame=False):
     files = _read_case_files(root, name)
     surface_grid = _read_grid(files["quadpress_smpl.vtk"])
     volume_grid = _read_grid(files["hexvelo_smpl.vtk"])
@@ -178,10 +218,12 @@ def load_case(root, name, clean_edges=False):
         vtk_to_numpy(surface_grid.GetPoints().GetData()),
         vtk_to_numpy(pressure),
         _surface_normals(surface_grid),
+        body_frame=body_frame,
     )
     case["edge_index"] = _mesh_edges(
         ((surface_grid, 4), (volume_grid, 8)), case["pos"], clean_edges=clean_edges
     )
+    case["force_weights"] = _surface_force_weights(surface_grid, case["pos"])
     case["name"] = name
     case["true_cd"] = float(files["cd.txt"].decode().strip())
     return case

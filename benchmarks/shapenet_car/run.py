@@ -15,7 +15,12 @@ import torch
 
 from benchmarks.airfrans.data import fit_normalization, normalize_case
 from benchmarks.shapenet_car.data import load_case
-from benchmarks.shapenet_car.training import BenchmarkModel, field_loss, field_scores
+from benchmarks.shapenet_car.training import (
+    BenchmarkModel,
+    field_loss,
+    field_scores,
+    pressure_force_scores,
+)
 from model import DOMAIN_KINDS
 
 
@@ -49,22 +54,37 @@ def tensors(case, device):
         torch.as_tensor(case["surface"], device=device),
         case["edge_index"].to(device),
         torch.as_tensor(case["distance_ratio"], device=device),
+        torch.as_tensor(case["force_weights"], device=device),
+        torch.as_tensor(case["normals"], device=device),
     )
 
 
-def validation_loss(model, cases, device, vel_loss=False, target_std=None):
+def validation_loss(
+    model,
+    cases,
+    device,
+    vel_loss=False,
+    target_std=None,
+    force_loss_weight=0.0,
+    target_mean=None,
+):
     model.eval()
     losses = []
     with torch.no_grad():
         for case in cases:
-            inputs, positions, targets, surface, edges, ratio = tensors(case, device)
+            inputs, positions, targets, surface, edges, ratio, force_w, normals = (
+                tensors(case, device)
+            )
             losses.append(
                 field_loss(
-                    model(inputs, positions, edges, (surface, ratio)),
+                    model(inputs, positions, edges, (surface, ratio, normals)),
                     targets,
                     surface,
                     vel_loss=vel_loss,
                     target_std=target_std,
+                    force_loss_weight=force_loss_weight,
+                    force_weights=force_w,
+                    target_mean=target_mean,
                 ).item()
             )
     return float(np.mean(losses))
@@ -89,16 +109,19 @@ def train(training, validation, args, device, output):
         model.train()
         losses = []
         for index in rng.permutation(len(training)):
-            inputs, positions, targets, surface, edges, ratio = tensors(
-                training[index], device
+            inputs, positions, targets, surface, edges, ratio, force_w, normals = (
+                tensors(training[index], device)
             )
             optimizer.zero_grad(set_to_none=True)
             loss = field_loss(
-                model(inputs, positions, edges, (surface, ratio)),
+                model(inputs, positions, edges, (surface, ratio, normals)),
                 targets,
                 surface,
                 vel_loss=args.vel_loss,
                 target_std=args.target_std,
+                force_loss_weight=args.force_loss_weight,
+                force_weights=force_w,
+                target_mean=args.target_mean,
             )
             if not torch.isfinite(loss):
                 raise ValueError(f"Non-finite training loss at epoch {epoch}.")
@@ -114,6 +137,8 @@ def train(training, validation, args, device, output):
                 device,
                 vel_loss=args.vel_loss,
                 target_std=args.target_std,
+                force_loss_weight=args.force_loss_weight,
+                target_mean=args.target_mean,
             )
         row["elapsed_seconds"] = time.perf_counter() - started
         history.append(row)
@@ -164,18 +189,26 @@ def plot_pressure(case, prediction, destination, label="GNN hybrid slice"):
     plt.close(fig)
 
 
-def evaluate(model, paths, statistics, device, output, clean_edges=False):
+def evaluate(
+    model, paths, statistics, device, output, clean_edges=False, body_frame=False
+):
     output.mkdir(exist_ok=False)
     model.eval()
     rows = []
     for root, name in paths:
-        raw = load_case(root, name, clean_edges=clean_edges)
+        raw = load_case(root, name, clean_edges=clean_edges, body_frame=body_frame)
         case = normalize_case(raw, statistics)
-        inputs, positions, _, surface, edges, ratio = tensors(case, device)
+        inputs, positions, _, surface, edges, ratio, _, normals = tensors(case, device)
         with torch.no_grad():
-            prediction = model(inputs, positions, edges, (surface, ratio)).cpu().numpy()
+            prediction = (
+                model(inputs, positions, edges, (surface, ratio, normals)).cpu().numpy()
+            )
         prediction = prediction * (statistics["y_std"] + 1e-8) + statistics["y_mean"]
-        row = {"case": name, **field_scores(prediction, raw["y"], raw["surface"])}
+        row = {
+            "case": name,
+            **field_scores(prediction, raw["y"], raw["surface"]),
+            **pressure_force_scores(prediction, raw["y"], raw["force_weights"]),
+        }
         rows.append(row)
         stem = name.split("/")[-1]
         np.savez_compressed(
@@ -184,12 +217,18 @@ def evaluate(model, paths, statistics, device, output, clean_edges=False):
             surface=raw["surface"],
             actual=raw["y"],
             prediction=prediction,
+            force_weights=raw["force_weights"],
         )
         plot_pressure(raw, prediction, output / f"{stem}.png", model.kind)
         print(json.dumps(row), flush=True)
     summary = {
         key: float(np.mean([row[key] for row in rows]))
-        for key in ("velocity_relative_l2", "pressure_relative_l2")
+        for key in (
+            "velocity_relative_l2",
+            "pressure_relative_l2",
+            "pressure_force_relative_l2",
+            "pressure_drag_relative_error",
+        )
     }
     (output / "metrics.json").write_text(
         json.dumps({"summary": summary, "cases": rows}, indent=2) + "\n"
@@ -211,13 +250,26 @@ def main():
     parser.add_argument("--seed", type=int, default=2026)
     parser.add_argument(
         "--clean-edges",
-        action="store_true",
-        help="Remove self-loops from the ShapeNet-Car mesh graph.",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Remove self-loops from the ShapeNet-Car mesh graph (default: True).",
     )
     parser.add_argument(
         "--vel-loss",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Supervise velocity only on exterior nodes with mean-1 variance weights (default: True).",
+    )
+    parser.add_argument(
+        "--body-frame",
         action="store_true",
-        help="Supervise velocity only on exterior nodes with target variance weights.",
+        help="Replace absolute (x, y, z) and raw wall distance in node inputs with body-centered L_ref-scaled coordinates.",
+    )
+    parser.add_argument(
+        "--force-loss-weight",
+        type=float,
+        default=0.0,
+        help="Weight for differentiable quad-integrated surface pressure-force loss (default: 0.0).",
     )
     parser.add_argument(
         "--pilot",
@@ -225,8 +277,10 @@ def main():
         help="Use two train, one validation, and one test case.",
     )
     args = parser.parse_args()
-    if args.epochs < 1 or args.validation_interval < 1:
-        parser.error("Epochs and validation interval must be positive.")
+    if args.epochs < 1 or args.validation_interval < 1 or args.force_loss_weight < 0.0:
+        parser.error(
+            "Epochs and validation interval must be positive, and force loss weight non-negative."
+        )
     splits = json.loads(args.splits.read_text(encoding="utf-8"))["splits"]
     mapping = json.loads((args.data / "case_mapping.json").read_text(encoding="utf-8"))
     paths = resolve_split_paths(args.data, splits, mapping)
@@ -244,13 +298,18 @@ def main():
     print(f"Loading {len(paths['train'])} training meshes on {device}.", flush=True)
     started = time.perf_counter()
     training = [
-        load_case(root, name, clean_edges=args.clean_edges)
+        load_case(root, name, clean_edges=args.clean_edges, body_frame=args.body_frame)
         for root, name in paths["train"]
     ]
     statistics = fit_normalization(training)
     training = [normalize_case(case, statistics) for case in training]
     validation = [
-        normalize_case(load_case(root, name, clean_edges=args.clean_edges), statistics)
+        normalize_case(
+            load_case(
+                root, name, clean_edges=args.clean_edges, body_frame=args.body_frame
+            ),
+            statistics,
+        )
         for root, name in paths["validation"]
     ]
     print(
@@ -258,6 +317,7 @@ def main():
         flush=True,
     )
     np.savez(args.output / "normalization.npz", **statistics)
+    args.target_mean = statistics["y_mean"]
     args.target_std = statistics["y_std"]
     config = {
         "epochs": args.epochs,
@@ -273,6 +333,8 @@ def main():
         "model": args.model,
         "clean_edges": args.clean_edges,
         "vel_loss": args.vel_loss,
+        "body_frame": args.body_frame,
+        "force_loss_weight": args.force_loss_weight,
         "checkpoint_evaluated": "final.pt",
     }
     (args.output / "config.json").write_text(json.dumps(config, indent=2) + "\n")
@@ -285,6 +347,7 @@ def main():
         device,
         args.output / "evaluation",
         clean_edges=args.clean_edges,
+        body_frame=args.body_frame,
     )
 
 

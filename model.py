@@ -194,7 +194,7 @@ class SliceGlobalAttention(nn.Module):
 
 DOMAIN_KINDS = {
     f"gnn_hybrid_slice_{name}": name
-    for name in ("volume", "surface", "nearwall", "geometry")
+    for name in ("volume", "surface", "nearwall", "geometry", "geometry_norm")
 }
 
 
@@ -214,11 +214,17 @@ class DomainBranch(nn.Module):
             self.operator = nn.Sequential(
                 nn.Linear(dimension, width), nn.ReLU(), nn.Linear(width, width)
             )
+        elif kind == "geometry_norm":
+            self.operator = nn.Sequential(
+                nn.Linear(dimension * 2, width), nn.ReLU(), nn.Linear(width, width)
+            )
         else:
             raise ValueError(f"Unknown domain branch: {kind}")
         self.broadcast = nn.Linear(width, width)
 
-    def forward(self, hidden, positions, surface, distance_ratio, edges, features):
+    def forward(
+        self, hidden, positions, surface, distance_ratio, edges, features, normals=None
+    ):
         if not surface.any() or surface.all():
             raise ValueError(
                 "Domain branches require wall and exterior nodes in each mesh sample."
@@ -226,6 +232,15 @@ class DomainBranch(nn.Module):
         if self.kind == "geometry":
             points = positions[surface]
             shape = self.operator(points - points.mean(dim=0)).amax(dim=0)
+            return hidden + self.broadcast(shape)
+        if self.kind == "geometry_norm":
+            if normals is None:
+                raise ValueError("geometry_norm requires surface unit normals.")
+            points = positions[surface]
+            span = (points.max(dim=0).values - points.min(dim=0).values).max()
+            pts_norm = (points - points.mean(dim=0)) / span.clamp_min(1e-6)
+            geom_in = torch.cat((pts_norm, normals[surface]), dim=-1)
+            shape = self.operator(geom_in).amax(dim=0)
             return hidden + self.broadcast(shape)
         mask = ~surface if self.kind == "volume" else surface
         if self.kind == "nearwall":
@@ -341,7 +356,11 @@ class Milestone1_GNN(nn.Module):
                 raise ValueError(
                     "A domain branch expects one mesh and explicit domain inputs."
                 )
-            h = self.domain(h, *domain_inputs, edge_index, edge_attr)
+            positions, surface, distance_ratio, *rest = domain_inputs
+            normals = rest[0] if rest else None
+            h = self.domain(
+                h, positions, surface, distance_ratio, edge_index, edge_attr, normals
+            )
         if batch_idx is None:
             batch_idx = torch.zeros(h.size(0), dtype=torch.long, device=h.device)
         for index, layer in enumerate(self.layers):

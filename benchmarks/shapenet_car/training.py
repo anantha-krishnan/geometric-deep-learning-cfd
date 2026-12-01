@@ -11,6 +11,20 @@ from torch import nn
 from model import DOMAIN_KINDS
 
 
+def pressure_force_loss(
+    predictions, targets, force_weights, pressure_mean=0.0, pressure_std=1.0
+):
+    """Relative squared L2 error of the quad-integrated 3D surface pressure force."""
+    scale = float(pressure_std) + 1e-8
+    offset = float(pressure_mean)
+    pred_p = predictions[:, 3] * scale + offset
+    true_p = targets[:, 3] * scale + offset
+    pred_force = (pred_p.unsqueeze(1) * force_weights).sum(dim=0)
+    true_force = (true_p.unsqueeze(1) * force_weights).sum(dim=0)
+    denom = torch.sum(true_force.square()).clamp_min(1e-8)
+    return torch.sum((pred_force - true_force).square()) / denom
+
+
 def field_loss(
     predictions,
     targets,
@@ -18,22 +32,61 @@ def field_loss(
     pressure_weight=0.5,
     vel_loss=False,
     target_std=None,
+    force_loss_weight=0.0,
+    force_weights=None,
+    target_mean=None,
 ):
     if not surface.any() or surface.all():
         raise ValueError("A case must contain surface and exterior points.")
     error = torch.square(predictions - targets)
     if not vel_loss:
-        return error[:, :3].mean() + pressure_weight * error[surface, 3].mean()
-    if target_std is None:
-        raise ValueError("target_std is required for Step 1 velocity loss.")
-    variance_weights = torch.as_tensor(
-        np.square(np.asarray(target_std[:3], dtype=np.float64)),
-        dtype=predictions.dtype,
-        device=predictions.device,
+        loss = error[:, :3].mean() + pressure_weight * error[surface, 3].mean()
+    else:
+        if target_std is None:
+            raise ValueError("target_std is required for Step 1 velocity loss.")
+        variance_weights = torch.as_tensor(
+            np.square(np.asarray(target_std[:3], dtype=np.float64)),
+            dtype=predictions.dtype,
+            device=predictions.device,
+        )
+        variance_weights = variance_weights / variance_weights.mean().clamp_min(1e-12)
+        exterior_velocity = error[~surface, :3] * variance_weights
+        loss = exterior_velocity.mean() + pressure_weight * error[surface, 3].mean()
+    if force_loss_weight > 0.0:
+        if force_weights is None or target_std is None or target_mean is None:
+            raise ValueError(
+                "force_weights, target_mean, and target_std are required for force loss."
+            )
+        loss = loss + force_loss_weight * pressure_force_loss(
+            predictions,
+            targets,
+            force_weights,
+            pressure_mean=target_mean[3],
+            pressure_std=target_std[3],
+        )
+    return loss
+
+
+def pressure_force_scores(predictions, targets, force_weights):
+    """Compare integrated 3D pressure force and streamwise (z) drag component."""
+    pred_force = (np.asarray(predictions)[:, 3:4] * np.asarray(force_weights)).sum(
+        axis=0
     )
-    variance_weights = variance_weights / variance_weights.mean().clamp_min(1e-12)
-    exterior_velocity = error[~surface, :3] * variance_weights
-    return exterior_velocity.mean() + pressure_weight * error[surface, 3].mean()
+    true_force = (np.asarray(targets)[:, 3:4] * np.asarray(force_weights)).sum(axis=0)
+    force_norm = float(np.linalg.norm(true_force))
+    drag_norm = float(abs(true_force[2]))
+    return {
+        "pressure_force_relative_l2": float(
+            np.linalg.norm(pred_force - true_force) / force_norm
+        )
+        if force_norm
+        else float("nan"),
+        "pressure_drag_relative_error": float(
+            abs(pred_force[2] - true_force[2]) / drag_norm
+        )
+        if drag_norm
+        else float("nan"),
+    }
 
 
 def field_scores(predictions, targets, surface):
