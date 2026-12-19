@@ -69,3 +69,17 @@ uv run python -m benchmarks.shapenet_car.run --data public_benchmarks/shapenet_c
 ```
 
 The pilot uses two training, one validation and one test case and is not accuracy evidence. Checkpoints include optimizer and scheduler state but the runner does not implement resume. No Kaggle end-to-end runtime has been measured; full-mesh GNN message passing is substantially different from the upstream Transolver timing probe.
+
+## Saved-result diagnostics
+
+The historical loss descriptions above apply to the original control. The current runner defaults to clean edges and the corrected, mean-one variance-weighted exterior velocity loss; use `--no-clean-edges --no-vel-loss` for the historical control. Force loss remains off unless requested. Current evaluation also reports pressure-only force/drag when surface quad weights are available; this is not total drag including shear.
+
+Audit every saved ShapeNet evaluation without training or new inference:
+
+```powershell
+uv run python -m benchmarks.shapenet_car.diagnose --output volume_results/shapenet_diagnostics_new
+```
+
+Use a new output directory. The diagnostic reads existing predictions/checkpoint histories and the materialized surface meshes, verifies matching CFD and geometry, and writes fleet/zone/force/convergence tables, paired counts, outlier CSVs and comparison PNGs. Full 40-case runs are compared separately from one-epoch pilots. Missing/deleted runs cannot be reconstructed by this command.
+
+Physical body zones use quad-connected car vertices: each inspected surface file also contains 96 unreferenced points, which remain in historical pressure scores but must not define body bounds. Pressure force is integrated over the actual quads. The `0.15` underbody threshold uses saved coordinate units, shell y_min is not verified ground clearance, and wake-error shares are node-weighted squared-error shares rather than volume integrals. See the [complete diagnostic report](../../SHAPENET_CAR_DIAGNOSTICS_20261201.md) for all ten full-budget models, seven pilots, conventions and limitations.

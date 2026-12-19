@@ -17,6 +17,63 @@ from benchmarks.shapenet_car.splits import (
 from benchmarks.shapenet_car.training import BenchmarkModel, field_loss, field_scores
 
 
+class ShapeNetDiagnosticTests(unittest.TestCase):
+    def test_zones_use_connected_shell_not_unreferenced_points(self):
+        from benchmarks.shapenet_car.diagnose import zone_masks
+
+        positions = np.array([[0, 0.3, 0], [1, 1, 4], [0, -2, 8], [0.5, 0.5, 5]])
+        surface = np.array([True, True, True, False])
+        connected = np.array([True, True, False, False])
+        masks = zone_masks(positions, surface, body_surface=connected)
+        np.testing.assert_array_equal(masks["underbody"], [1, 0, 0, 0])
+        np.testing.assert_array_equal(masks["wake_box"], [0, 0, 0, 1])
+        np.testing.assert_array_equal(masks["unreferenced_surface"], [0, 0, 1, 0])
+
+    def test_zones_keep_underbody_separate_and_wake_bounded(self):
+        from benchmarks.shapenet_car.diagnose import zone_masks
+
+        positions = np.array(
+            [
+                [-1, 0.2, 0],
+                [1, 1.2, 4],
+                [0, 0.2, 2],
+                [0, 0.5, 5],
+                [3, 0.5, 5],
+                [0, 0.1, 1],
+            ],
+            dtype=float,
+        )
+        surface = np.array([True, True, True, False, False, True])
+        masks = zone_masks(positions, surface)
+        np.testing.assert_array_equal(masks["underbody"], [1, 0, 1, 0, 0, 1])
+        self.assertFalse((masks["underbody"] & masks["upper_body"]).any())
+        np.testing.assert_array_equal(masks["wake_box"], [0, 0, 0, 1, 0, 0])
+
+    def test_face_force_split_retains_cancellation(self):
+        from benchmarks.shapenet_car.diagnose import force_components
+
+        weights = np.array([2.0, -2.0, 0.0])
+        actual = np.array([4.0, -1.0, 5.0])
+        predicted = np.array([5.0, 0.0, 50.0])
+        result = force_components(actual, predicted, weights)
+        self.assertEqual(result["positive_error"], 2.0)
+        self.assertEqual(result["negative_error"], -2.0)
+        self.assertEqual(result["total_error"], 0.0)
+        self.assertEqual(result["cancellation_fraction"], 1.0)
+
+    def test_tail_trend_exposes_nonmonotonic_final_checkpoint(self):
+        from benchmarks.shapenet_car.diagnose import tail_trend
+
+        history = [
+            {"epoch": epoch, "validation_loss": loss}
+            for epoch, loss in [(101, 0.10), (121, 0.08), (141, 0.09), (150, 0.09)]
+        ]
+        result = tail_trend(history)
+        self.assertEqual(result["best_epoch"], 121)
+        self.assertGreater(result["last_minus_best"], 0)
+        self.assertLess(result["slope_per_epoch"], 0)
+
+
 class ShapeNetCarDataTests(unittest.TestCase):
     def test_build_case_merges_surface_points_and_keeps_field_masks(self):
         volume_points = np.array([[0, 0, 0], [1, 0, 0], [2, 0, 0]], dtype=float)

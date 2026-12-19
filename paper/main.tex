@@ -1291,8 +1291,8 @@ Each value is the average or median of per-car $\lVert y-\hat y\rVert_2 /
 and pressure to surface nodes. The worst car has errors 0.07710 and 0.21048,
 respectively (Fig.~\ref{fig:shapenet_worst}). These are not established to
 match the published aggregation. This single reduced-data run is not directly
-comparable to the paper's 789-training-car result; drag and whole-domain
-pressure error were not evaluated.
+comparable to the paper's 789-training-car result. Whole-domain pressure
+error is unavailable; a retrospective pressure-only drag audit follows below.
 The small upstream model has width 32, three layers, four heads, 32 slices and
 26,736 parameters; its mean pressure and velocity errors are 26.2\% and 57.1\%
 higher than the full model. It improves pressure on two and velocity on one of
@@ -1332,6 +1332,80 @@ overlap in the projected views.}
 GNN surface pressure with shared scales and absolute errors. Projected surface
 nodes can overlap; predictions outside CFD pressure extrema clip.}
 \label{fig:shapenet_hybrid}
+\end{figure*}
+
+\subsection{Retrospective All-Run Car Diagnostics}
+Without training or new inference, we audited ten saved 150-epoch models on
+the same 40 cars, and inventoried seven one-epoch pilots separately. All
+corresponding positions, masks and CFD arrays match exactly. Table~\ref{tab:car_audit}
+extends the comparison to all completed branch and loss variants. These are
+final-checkpoint results on a repeatedly inspected reduced test set, not
+independent-seed evidence or a full-benchmark reproduction.
+
+\begin{table}[t]
+\centering
+\caption{Saved-run car audit: mean per-car relative field errors and absolute
+relative streamwise pressure-force error. Pressure drag excludes shear.}
+\label{tab:car_audit}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lrrr}
+\toprule
+Model & Pressure & Velocity & Pressure drag (\%) \\
+\midrule
+Full Transolver & 0.11794 & 0.03823 & 2.402 \\
+Small Transolver & 0.14884 & 0.06005 & 3.491 \\
+Hybrid control & 0.11667 & 0.05054 & 2.986 \\
+Hybrid + Geometry & 0.11564 & 0.05005 & 2.626 \\
+Hybrid + Surface & 0.11589 & 0.04873 & 2.920 \\
+Hybrid + Nearwall & 0.11762 & 0.05321 & 3.668 \\
+Hybrid + Volume & 0.11599 & 0.04965 & 3.148 \\
+Clean edges + corrected velocity loss & 0.11669 & 0.04914 & 3.021 \\
+Above + force loss, weight 0.5 & 0.12703 & 0.05412 & 4.182 \\
+Normalized geometry + body frame & 0.11886 & 0.05038 & 2.460 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+A topology audit found 3,682 surface-file points per car, but only 3,586
+vertices referenced by the 3,584 car quads. The other 96 extend the apparent
+body box and contribute 17.7\% of the corrected-velocity baseline's pressure
+squared error. We preserve historical all-point scores while using connected
+car vertices for body dimensions and physical zones. Their intended source
+semantics require investigation before changing training. Geometry branches
+currently consume these points too; normalized node inputs alone do not
+establish full-model scale invariance because raw edge displacements and
+log distances remain.
+
+Relative to the clean-edge, corrected-velocity baseline, the body-frame model
+wins pressure drag on 27/40 cars but pressure on 17/40 and velocity on 13/40.
+Its pooled underbody pressure RMSE rises 7.3\% while upper-body RMSE falls
+0.8\%; the band is 0.15 saved coordinate units above the connected shell
+minimum, not a verified ground-clearance measurement. The front half contains
+89--90\% of connected-shell pressure squared error. The downstream box bounded
+by car width and height contains 36.7\%/34.6\% of baseline/body-frame velocity
+squared error, not 70--80\%; these are node-weighted, not volume-integrated,
+shares (Fig.~\ref{fig:car_diagnostic}).
+
+Outward normals make negative-z faces predominantly upstream-facing.
+The body-frame model reduces upstream-facing mean absolute force error from
+2.65\% to 2.16\% of CFD net pressure drag, but worsens downstream-facing
+error from 1.39\% to 1.78\%. Mean cancellation between the two signed error
+groups rises from 21.1\% to 34.4\%. Its lower net drag therefore does not
+establish better base suction or uniformly better pressure. The full
+Transolver's newly measured 2.402\% pressure-drag error is marginally below
+2.460\% for body-frame, resolving the earlier incomplete ranking.
+Body-frame's best recorded validation epoch is 121 rather than the evaluated
+150; endpoint-only upstream logs do not establish convergence. No new model
+is promoted from this retrospective analysis.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.98\textwidth]{volume_results/shapenet_diagnostics_shell_20261201/1a56d596c77ad5936fa87a658faf1d26_velocity.png}
+\caption{Saved-field car diagnosis: CFD, corrected-velocity baseline and
+body-frame speed on a central-width slab, with matched velocity-error scales.
+Error colours clip at a shared 99th percentile; projected points can overlap.
+This is held-out evaluation of existing final checkpoints, not new training.}
+\label{fig:car_diagnostic}
 \end{figure*}
 
 % =============================================================================
