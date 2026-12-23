@@ -1,0 +1,580 @@
+"""Full-mesh Stage 4 baseline training, validation, and checkpointing."""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+import platform
+import random
+import subprocess
+from collections.abc import Iterator, Sequence
+from dataclasses import asdict, dataclass, replace
+from datetime import UTC, datetime
+from pathlib import Path
+from time import perf_counter
+from typing import Any, TextIO
+
+import numpy as np
+import torch
+from data.dataset import (
+    AirfoilMeshBatch,
+    AirfoilMeshDataset,
+    AirfoilMeshItem,
+    collate_airfoil_batch,
+)
+from data.hdf5_io import AirfoilSample
+from data.normalization import AirfoilNormalizer
+from models.transolver import AirfoilTransolver, TransolverConfig, count_parameters
+from torch.optim import AdamW
+from torch.optim.lr_scheduler import OneCycleLR
+from torch.utils.data import DataLoader
+
+from .losses import AirfoilRelL2Loss
+
+Record = dict[str, Any]
+_LOSS_KEYS = ("total_loss", "volume_loss", "surface_loss")
+_GIB = 1024**3
+_RELOAD_TOLERANCE = 1e-4
+
+
+@dataclass
+class TrainConfig:
+    """The level-07 baseline budget and optimizer settings."""
+
+    run_id: str = "baseline_lvl07_seed43"
+    seed: int = 43
+    total_steps: int = 10_000
+    eval_every: int = 500
+    log_every: int = 100
+    batch_size: int = 2
+    max_lr: float = 3e-4
+    weight_decay: float = 1e-8
+    pct_start: float = 0.05
+    div_factor: float = 25.0
+    final_div_factor: float = 1000.0
+    grad_clip_norm: float = 1.0
+    use_bf16: bool = True
+    gradient_checkpointing: bool = True
+    vram_memory_fraction: float = 0.80
+    train_level: str = "07"
+    fixed_fidelity: float = 0.7
+    device: str = "cuda"
+
+
+def seed_everything(seed: int) -> None:
+    """Seed Python, NumPy, and PyTorch's CPU and CUDA generators."""
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
+
+
+def git_provenance(cwd: Path | None = None) -> dict[str, str | bool | None]:
+    """Return the commit and dirty flag, or nulls if Git cannot report them."""
+    directory = cwd if cwd is not None else Path(__file__).resolve().parents[2]
+    result: dict[str, str | bool | None] = {"commit": None, "dirty": None}
+    for key, args in (
+        ("commit", ["rev-parse", "HEAD"]),
+        ("dirty", ["status", "--porcelain", "--untracked-files=normal"]),
+    ):
+        try:
+            output = subprocess.run(
+                ["git", "--no-pager", *args],
+                cwd=directory,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                check=True,
+                timeout=10,
+            ).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            continue
+        result[key] = output if key == "commit" else bool(output)
+    return result
+
+
+class _NonFiniteError(FloatingPointError):
+    """A loss or gradient was nonfinite; the current update must not run."""
+
+
+def _batch_loss(
+    model: AirfoilTransolver,
+    batch: AirfoilMeshBatch,
+    loss_fn: AirfoilRelL2Loss,
+    normalizer: AirfoilNormalizer,
+    device: torch.device,
+    use_bf16: bool,
+) -> tuple[torch.Tensor, dict[str, float]]:
+    coords, features, mask, fidelity = (
+        batch["coords"].to(device),
+        batch["features"].to(device),
+        batch["node_mask"].to(device),
+        batch["fidelity"].to(device),
+    )
+    with torch.autocast(
+        device.type, dtype=torch.bfloat16, enabled=use_bf16 and device.type == "cuda"
+    ):
+        prediction: torch.Tensor = model(coords, features, mask, fidelity)
+    # The loss denormalizes in FP32 outside autocast (as in the Stage 2 benchmark).
+    loss, parts = loss_fn.forward(
+        prediction,
+        batch["targets"].to(device),
+        batch["on_surface"].to(device),
+        mask,
+        normalizer,
+    )
+    values = torch.stack(
+        (loss.detach(), parts["volume_loss"], parts["surface_loss"])
+    ).tolist()
+    for name, value in zip(_LOSS_KEYS, values, strict=True):
+        if not math.isfinite(value):
+            raise _NonFiniteError(f"{name} is nonfinite for {batch['sample_id']}")
+    return loss, dict(zip(_LOSS_KEYS, values, strict=True))
+
+
+@torch.no_grad()
+def evaluate_val_loss(
+    model: AirfoilTransolver,
+    val_loader: DataLoader[AirfoilMeshItem],
+    loss_fn: AirfoilRelL2Loss,
+    normalizer: AirfoilNormalizer,
+    device: torch.device | str,
+    use_bf16: bool,
+) -> dict[str, float]:
+    """Evaluate full meshes one case at a time and average the case losses."""
+    if val_loader.batch_size != 1:
+        raise ValueError("Full-mesh validation requires batch_size=1")
+    device = torch.device(device)
+    started = perf_counter()
+    sums = dict.fromkeys(_LOSS_KEYS, 0.0)
+    count = 0
+    was_training = model.training
+    model.eval()
+    try:
+        for batch in val_loader:
+            _, metrics = _batch_loss(
+                model, batch, loss_fn, normalizer, device, use_bf16
+            )
+            for key, value in metrics.items():
+                sums[key] += value
+            count += 1
+    finally:
+        model.train(was_training)
+    if not count:
+        raise ValueError("Validation requires at least one case")
+    return {
+        **{f"val_{key}": value / count for key, value in sums.items()},
+        "eval_seconds": perf_counter() - started,
+    }
+
+
+def _train_batches(
+    dataset: AirfoilMeshDataset, config: TrainConfig, completed_steps: int
+) -> Iterator[AirfoilMeshBatch]:
+    # An epoch-local generator makes the batch order independent of training RNG
+    # and lets a resumed run start directly at the next batch within the epoch.
+    batches_per_epoch = math.ceil(len(dataset) / config.batch_size)
+    epoch, offset = divmod(completed_steps, batches_per_epoch)
+    while True:
+        order = torch.randperm(
+            len(dataset), generator=torch.Generator().manual_seed(config.seed + epoch)
+        ).tolist()
+        for start in range(offset * config.batch_size, len(order), config.batch_size):
+            yield collate_airfoil_batch(
+                [dataset[index] for index in order[start : start + config.batch_size]]
+            )
+        epoch, offset = epoch + 1, 0
+
+
+def _train_step(
+    model: AirfoilTransolver,
+    batch: AirfoilMeshBatch,
+    loss_fn: AirfoilRelL2Loss,
+    normalizer: AirfoilNormalizer,
+    device: torch.device,
+    config: TrainConfig,
+    optimizer: AdamW,
+) -> dict[str, float]:
+    optimizer.zero_grad(set_to_none=True)
+    loss, metrics = _batch_loss(
+        model, batch, loss_fn, normalizer, device, config.use_bf16
+    )
+    loss.backward()
+    norm = float(
+        torch.nn.utils.clip_grad_norm_(model.parameters(), config.grad_clip_norm).item()
+    )
+    if not math.isfinite(norm):
+        raise _NonFiniteError(f"Gradient norm is nonfinite for {batch['sample_id']}")
+    optimizer.step()
+    return {**metrics, "grad_norm": norm}
+
+
+def _rng_state(device: torch.device) -> Record:
+    kind, keys, pos, has_gauss, cached_gauss = np.random.get_state()
+    return {
+        "python": random.getstate(),
+        # Store NumPy's array as a list so checkpoint loads can use weights_only=True.
+        "numpy": (kind, keys.tolist(), pos, has_gauss, cached_gauss),
+        "torch": torch.get_rng_state(),
+        "cuda": torch.cuda.get_rng_state_all() if device.type == "cuda" else None,
+    }
+
+
+def _restore_rng(state: Record, device: torch.device) -> None:
+    random.setstate(state["python"])
+    kind, keys, pos, has_gauss, cached_gauss = state["numpy"]
+    np.random.set_state(
+        (kind, np.asarray(keys, dtype=np.uint32), pos, has_gauss, cached_gauss)
+    )
+    torch.set_rng_state(state["torch"])
+    if device.type == "cuda" and state["cuda"] is not None:
+        torch.cuda.set_rng_state_all(state["cuda"])
+
+
+def _scheduler(
+    optimizer: AdamW, config: TrainConfig, last_epoch: int = -1
+) -> OneCycleLR:
+    pct_start = config.pct_start
+    if pct_start * config.total_steps == 1:
+        # A one-step warmup makes PyTorch's first interpolation interval zero.
+        pct_start = 0.0
+    return OneCycleLR(
+        optimizer,
+        max_lr=config.max_lr,
+        total_steps=config.total_steps,
+        pct_start=pct_start,
+        div_factor=config.div_factor,
+        final_div_factor=config.final_div_factor,
+        last_epoch=last_epoch,
+    )
+
+
+def _save_checkpoint(state: Record, path: Path) -> None:
+    pending = path.with_name(path.name + ".tmp")
+    try:
+        torch.save(state, pending)
+        os.replace(pending, path)
+    finally:
+        pending.unlink(missing_ok=True)
+
+
+def _write_record(record: Record, path: Path) -> None:
+    pending = path.with_name(path.name + ".tmp")
+    try:
+        pending.write_text(
+            json.dumps(record, indent=2, allow_nan=False) + "\n", encoding="utf-8"
+        )
+        os.replace(pending, path)
+    finally:
+        pending.unlink(missing_ok=True)
+
+
+def _log(
+    history: TextIO, event: str, step: int, total_steps: int, metrics: Record
+) -> None:
+    history.write(
+        json.dumps({"event": event, "step": step, **metrics}, allow_nan=False) + "\n"
+    )
+    history.flush()
+    loss = metrics["total_loss" if event == "train" else "val_total_loss"]
+    print(f"[{event}] step {step}/{total_steps} loss={loss:.6g}", flush=True)
+
+
+def run_training(
+    config: TrainConfig,
+    train_samples: Sequence[AirfoilSample],
+    val_samples: Sequence[AirfoilSample],
+    out_dir: Path,
+    model_config: TransolverConfig | None = None,
+    manifest_meta: Record | None = None,
+    resume: bool = False,
+) -> Record:
+    """Train or resume a baseline; return the persisted run record.
+
+    Resuming with the same budget restores the exact schedule. Increasing the
+    budget keeps prior updates and repositions OneCycleLR on the longer cycle.
+    """
+    attempt_start = perf_counter()
+    started_at = datetime.now(UTC).isoformat()
+    if (
+        min(config.total_steps, config.eval_every, config.log_every, config.batch_size)
+        <= 0
+    ):
+        raise ValueError("Step counts, intervals, and batch_size must be positive")
+    if not train_samples or not val_samples:
+        raise ValueError("Training and validation both require at least one case")
+    sample_ids = {
+        "train": [sample.sample_id for sample in train_samples],
+        "val": [sample.sample_id for sample in val_samples],
+    }
+    if set(sample_ids["train"]) & set(sample_ids["val"]):
+        raise ValueError("Training and validation sample IDs overlap")
+    if any(
+        sample.fidelity_id != config.train_level
+        for samples in (train_samples, val_samples)
+        for sample in samples
+    ):
+        raise ValueError(f"Expected only level {config.train_level} meshes")
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_dir = out_dir.resolve()
+    paths = {
+        name: out_dir / filename
+        for name, filename in (
+            ("normalizer", "normalizer.json"),
+            ("history", "history.jsonl"),
+            ("best_checkpoint", "best_checkpoint.pt"),
+            ("latest_checkpoint", "latest_checkpoint.pt"),
+            ("run_record", "run_record.json"),
+        )
+    }
+    step = best_step = 0
+    best_val_loss = math.inf
+    previous_elapsed = previous_peak = 0.0
+    saved = None
+    if resume:
+        for key in ("normalizer", "latest_checkpoint"):
+            if not paths[key].is_file():
+                raise FileNotFoundError(f"Cannot resume without {paths[key]}")
+        saved = torch.load(
+            paths["latest_checkpoint"], map_location="cpu", weights_only=True
+        )
+        mutable = {"total_steps", "eval_every", "log_every"}
+        if any(
+            saved["config"][k] != v
+            for k, v in asdict(config).items()
+            if k not in mutable
+        ):
+            raise ValueError("Resume config differs from the saved training config")
+        if saved["sample_ids"] != sample_ids or (
+            manifest_meta is not None and saved["manifest_meta"] != manifest_meta
+        ):
+            raise ValueError(
+                "Resume sample order or manifest provenance differs from the checkpoint"
+            )
+        manifest_meta = saved["manifest_meta"]
+        step, best_step, best_val_loss = (
+            saved["step"],
+            saved["best_step"],
+            saved["best_val_loss"],
+        )
+        if config.total_steps < saved["scheduler"]["total_steps"]:
+            raise ValueError("The saved training budget cannot be reduced on resume")
+        started_at = saved["started_at"]
+        previous_elapsed, previous_peak = (
+            saved["elapsed_seconds"],
+            saved["peak_vram_gib"],
+        )
+        normalizer = AirfoilNormalizer.load_json(paths["normalizer"])
+        if model_config is None:
+            model_config = TransolverConfig(**saved["model_config"])
+    else:
+        if any(path.exists() for path in paths.values()):
+            raise FileExistsError(
+                f"Run artifacts already exist in {out_dir}; use --resume or a new output directory"
+            )
+        normalizer = AirfoilNormalizer.fit(train_samples)
+        normalizer.save_json(paths["normalizer"])
+
+    model_config = replace(
+        model_config or TransolverConfig(),
+        gradient_checkpointing=config.gradient_checkpointing,
+    )
+    if saved is not None and saved["model_config"] != asdict(model_config):
+        raise ValueError("Resume model config differs from the checkpoint")
+    provenance = git_provenance()
+    device = torch.device(config.device)
+    if device.type == "cuda" and not torch.cuda.is_available():
+        print("CUDA unavailable; using CPU in FP32", flush=True)
+        device = torch.device("cpu")
+    on_cuda = device.type == "cuda"
+    if on_cuda:
+        if device.index is None:
+            device = torch.device("cuda", torch.cuda.current_device())
+        torch.cuda.set_per_process_memory_fraction(config.vram_memory_fraction, device)
+        torch.cuda.reset_peak_memory_stats(device)
+
+    def elapsed() -> float:
+        return previous_elapsed + perf_counter() - attempt_start
+
+    def peak_vram() -> float:
+        peak = torch.cuda.max_memory_allocated(device) / _GIB if on_cuda else 0.0
+        return max(previous_peak, peak)
+
+    seed_everything(config.seed)
+    train_set = AirfoilMeshDataset(
+        train_samples, normalizer, max_nodes=None, fixed_fidelity=config.fixed_fidelity
+    )
+    val_loader = DataLoader(
+        AirfoilMeshDataset(
+            val_samples,
+            normalizer,
+            max_nodes=None,
+            fixed_fidelity=config.fixed_fidelity,
+        ),
+        batch_size=1,
+        shuffle=False,
+        collate_fn=collate_airfoil_batch,
+        generator=torch.Generator().manual_seed(config.seed),
+    )
+    model = AirfoilTransolver(model_config).to(device)
+    loss_fn = AirfoilRelL2Loss()
+    optimizer = AdamW(
+        model.parameters(), lr=config.max_lr, weight_decay=config.weight_decay
+    )
+    scheduler = _scheduler(optimizer, config)
+    if saved is not None:
+        model.load_state_dict(saved["model"])
+        optimizer.load_state_dict(saved["optimizer"])
+        if config.total_steps == saved["scheduler"]["total_steps"]:
+            scheduler.load_state_dict(saved["scheduler"])
+        else:
+            scheduler = _scheduler(optimizer, config, last_epoch=step - 1)
+        if best_step == step:
+            # Repair an interruption between writing latest and promoting it to best.
+            _save_checkpoint(saved, paths["best_checkpoint"])
+        elif not paths["best_checkpoint"].is_file():
+            raise FileNotFoundError(
+                f"Cannot verify the previous best: {paths['best_checkpoint']}"
+            )
+        _restore_rng(saved["rng_states"], device)
+        del saved
+
+    record: Record = {
+        "status": "running",
+        "run_id": config.run_id,
+        "started_at": started_at,
+        "ended_at": None,
+        "config": asdict(config),
+        "model_config": asdict(model_config),
+        "trainable_parameters": count_parameters(model),
+        "git": provenance,
+        "manifest_meta": manifest_meta,
+        "hardware": {
+            "device": str(device),
+            "precision": "bf16" if config.use_bf16 and on_cuda else "fp32",
+            "platform": platform.platform(),
+            "python_version": platform.python_version(),
+            "torch_version": str(torch.__version__),
+            "cuda_version": torch.version.cuda,
+            "gpu_name": torch.cuda.get_device_name(device) if on_cuda else None,
+            "gpu_total_vram_gib": torch.cuda.get_device_properties(device).total_memory
+            / _GIB
+            if on_cuda
+            else None,
+        },
+        "step": step,
+        "best_step": best_step,
+        "best_val_loss": best_val_loss if best_step else None,
+        "reloaded_val_total_loss": None,
+        "reload_abs_diff": None,
+        "peak_vram_gib": peak_vram(),
+        "wall_clock_seconds": elapsed(),
+        "artifact_paths": {key: str(path) for key, path in paths.items()},
+    }
+    _write_record(record, paths["run_record"])
+
+    phase = "train"
+    current_step = step
+    try:
+        model.train()
+        batches = _train_batches(train_set, config, step)
+        with paths["history"].open("a", encoding="utf-8") as history:
+            for current_step in range(step + 1, config.total_steps + 1):
+                phase = "train"
+                lr = float(scheduler.get_last_lr()[0])
+                metrics = _train_step(
+                    model, next(batches), loss_fn, normalizer, device, config, optimizer
+                )
+                scheduler.step()
+                step = current_step
+                if step % config.log_every == 0:
+                    _log(
+                        history,
+                        "train",
+                        step,
+                        config.total_steps,
+                        {**metrics, "lr": lr},
+                    )
+                if step % config.eval_every != 0 and step != config.total_steps:
+                    continue
+
+                phase = "validation"
+                val = evaluate_val_loss(
+                    model, val_loader, loss_fn, normalizer, device, config.use_bf16
+                )
+                is_best = val["val_total_loss"] < best_val_loss
+                if is_best:
+                    best_step, best_val_loss = step, val["val_total_loss"]
+                _log(
+                    history,
+                    "val",
+                    step,
+                    config.total_steps,
+                    {**val, "is_best": is_best},
+                )
+                state = {
+                    "config": record["config"],
+                    "model_config": record["model_config"],
+                    "model": model.state_dict(),
+                    "optimizer": optimizer.state_dict(),
+                    "scheduler": scheduler.state_dict(),
+                    "step": step,
+                    "best_step": best_step,
+                    "best_val_loss": best_val_loss,
+                    "elapsed_seconds": elapsed(),
+                    "started_at": started_at,
+                    "peak_vram_gib": peak_vram(),
+                    "rng_states": _rng_state(device),
+                    "sample_ids": sample_ids,
+                    "manifest_meta": manifest_meta,
+                }
+                _save_checkpoint(state, paths["latest_checkpoint"])
+                if is_best:
+                    _save_checkpoint(state, paths["best_checkpoint"])
+                del state
+
+        phase = "best checkpoint verification"
+        del scheduler, optimizer, model
+        best = torch.load(
+            paths["best_checkpoint"], map_location="cpu", weights_only=True
+        )
+        reloaded = AirfoilTransolver(model_config)
+        reloaded.load_state_dict(best["model"])
+        del best
+        reloaded.to(device)
+        val = evaluate_val_loss(
+            reloaded, val_loader, loss_fn, normalizer, device, config.use_bf16
+        )
+        diff = abs(val["val_total_loss"] - best_val_loss)
+        record.update(
+            status="completed"
+            if diff < _RELOAD_TOLERANCE
+            else "failed_reload_verification",
+            reloaded_val_total_loss=val["val_total_loss"],
+            reload_abs_diff=diff,
+        )
+    except _NonFiniteError as exc:
+        record.update(
+            status="failed_nonfinite",
+            failed_step=current_step,
+            failure_reason=f"{phase}: {exc}",
+        )
+
+    record.update(
+        ended_at=datetime.now(UTC).isoformat(),
+        step=step,
+        best_step=best_step,
+        best_val_loss=best_val_loss if best_step else None,
+        peak_vram_gib=peak_vram(),
+        wall_clock_seconds=elapsed(),
+    )
+    _write_record(record, paths["run_record"])
+    print(
+        f"[{record['status']}] {config.run_id}: step={step}, best_step={best_step}",
+        flush=True,
+    )
+    return record

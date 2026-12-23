@@ -1,0 +1,216 @@
+"""Exercise the full trainer lifecycle on small variable-size CPU meshes."""
+
+import json
+from dataclasses import replace
+from pathlib import Path
+from unittest.mock import patch
+
+import numpy as np
+import pytest
+import torch
+from data.hdf5_io import AirfoilSample
+from data.normalization import AirfoilNormalizer
+from models.transolver import TransolverConfig
+
+from train import TrainConfig, run_training, trainer
+
+
+@pytest.fixture(autouse=True)
+def single_cpu_thread():
+    previous = torch.get_num_threads()
+    torch.set_num_threads(1)
+    try:
+        yield
+    finally:
+        torch.set_num_threads(previous)
+
+
+def _sample(sample_id: str, nodes: int, offset: float) -> AirfoilSample:
+    x = np.arange(nodes, dtype=np.float64)
+    return AirfoilSample(
+        sample_id=sample_id,
+        fidelity_id="07",
+        fidelity_raw=0.25,  # Training and validation must use fixed conditioning.
+        coords=np.column_stack((x + offset, x / 2)),
+        u_in=np.column_stack((x + 2, x + 3)),
+        sdf=(x + 1)[:, None],
+        normals=np.column_stack((np.zeros_like(x), np.ones_like(x))),
+        on_surface=(x % 2 == 0).astype(np.float64)[:, None],
+        u=np.column_stack((x + 10 + offset, -x - 3)),
+        p=(3 * x + 20)[:, None],
+        wss=np.column_stack((x + 1, x - 2)),
+        connectivity=np.empty((0, 3), dtype=np.int64),
+        aero_line_connectivity=np.empty((0, 2), dtype=np.int64),
+        aero_line_length=np.empty(0),
+        aero_line_normals=np.empty((0, 2)),
+        aero_to_internal=np.empty(0, dtype=np.int64),
+        cd_openfoam=0.1,
+        cl_openfoam=1.0,
+        metadata_json={},
+        coeff_ref_json=None,
+        raw_keys=[],
+        raw_dtypes={},
+    )
+
+
+@pytest.fixture
+def samples() -> tuple[list[AirfoilSample], list[AirfoilSample]]:
+    # Five cases at batch_size=2 put the step-4 restart mid-epoch.
+    return (
+        [_sample(f"train-{i}", 4 + i, float(i)) for i in range(5)],
+        [_sample("val-a", 4, 20.0), _sample("val-b", 7, 40.0)],
+    )
+
+
+@pytest.fixture
+def config() -> TrainConfig:
+    return TrainConfig(
+        total_steps=4, eval_every=2, log_every=1, device="cpu", use_bf16=False
+    )
+
+
+@pytest.fixture
+def model_config() -> TransolverConfig:
+    return TransolverConfig(
+        num_layers=2,
+        hidden_dim=16,
+        num_heads=2,
+        slice_num=8,
+        gradient_checkpointing=True,
+        dropout=0.1,
+    )
+
+
+def _history(path: Path) -> list[dict]:
+    return [
+        json.loads(line)
+        for line in (path / "history.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+
+
+def test_training_artifacts_and_extended_resume(
+    tmp_path, samples, config, model_config
+):
+    train, val = samples
+    record = run_training(config, train, val, tmp_path, model_config)
+
+    for name in (
+        "normalizer.json",
+        "history.jsonl",
+        "best_checkpoint.pt",
+        "latest_checkpoint.pt",
+        "run_record.json",
+    ):
+        assert (tmp_path / name).is_file()
+    assert record == json.loads(
+        (tmp_path / "run_record.json").read_text(encoding="utf-8")
+    )
+    assert record["status"] == "completed"
+    assert record["step"] == 4
+    assert record["reload_abs_diff"] < 1e-5
+    assert record["hardware"]["device"] == "cpu"
+    assert record["peak_vram_gib"] == 0
+    normalizer_path = tmp_path / "normalizer.json"
+    saved_normalizer = normalizer_path.read_bytes()
+    assert (
+        AirfoilNormalizer.load_json(normalizer_path).to_dict()
+        == AirfoilNormalizer.fit(train).to_dict()
+    )
+    before = _history(tmp_path)
+    assert [row["step"] for row in before if row["event"] == "val"] == [2, 4]
+    assert record["best_val_loss"] == min(
+        row["val_total_loss"] for row in before if row["event"] == "val"
+    )
+
+    # Force the resumed training to use the serialized normalizer, not refit it.
+    with patch.object(
+        AirfoilNormalizer, "fit", side_effect=AssertionError("unexpected fit")
+    ):
+        resumed = run_training(
+            replace(config, total_steps=6), train, val, tmp_path, resume=True
+        )
+    latest = torch.load(
+        tmp_path / "latest_checkpoint.pt", map_location="cpu", weights_only=True
+    )
+    assert resumed["status"] == "completed"
+    assert resumed["reload_abs_diff"] < 1e-5
+    assert resumed["best_val_loss"] <= record["best_val_loss"]
+    assert resumed["started_at"] == record["started_at"]
+    assert resumed["step"] == latest["step"] == latest["scheduler"]["last_epoch"] == 6
+    assert latest["scheduler"]["total_steps"] == 6
+    after = _history(tmp_path)
+    assert after[: len(before)] == before
+    assert [(row["event"], row["step"]) for row in after[len(before) :]] == [
+        ("train", 5),
+        ("train", 6),
+        ("val", 6),
+    ]
+    assert resumed["best_val_loss"] == min(
+        row["val_total_loss"] for row in after if row["event"] == "val"
+    )
+    assert normalizer_path.read_bytes() == saved_normalizer
+    assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_same_budget_resume_matches_uninterrupted_run(
+    tmp_path, samples, config, model_config
+):
+    train, val = samples
+    full_dir, resume_dir = tmp_path / "full", tmp_path / "resumed"
+    full_record = run_training(config, train, val, full_dir, model_config)
+    original_step = trainer._train_step
+    calls = 0
+
+    def stop_after_checkpoint(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        if calls > 2:
+            raise InterruptedError("simulated interruption")
+        return original_step(*args, **kwargs)
+
+    with (
+        patch.object(trainer, "_train_step", side_effect=stop_after_checkpoint),
+        pytest.raises(InterruptedError, match="simulated interruption"),
+    ):
+        run_training(config, train, val, resume_dir, model_config)
+    # Also model an interruption before latest was promoted to best.
+    (resume_dir / "best_checkpoint.pt").unlink()
+    resumed = run_training(config, train, val, resume_dir, resume=True)
+    assert resumed["status"] == "completed"
+    assert (resumed["best_step"], resumed["best_val_loss"]) == (
+        full_record["best_step"],
+        full_record["best_val_loss"],
+    )
+    full = torch.load(
+        full_dir / "latest_checkpoint.pt", map_location="cpu", weights_only=True
+    )
+    replay = torch.load(
+        resume_dir / "latest_checkpoint.pt", map_location="cpu", weights_only=True
+    )
+    assert replay["scheduler"] == full["scheduler"]
+    torch.testing.assert_close(replay["model"], full["model"], atol=0, rtol=0)
+
+
+@pytest.mark.parametrize("phase", ["train loss", "train gradient", "validation loss"])
+def test_nonfinite_values_stop_training(tmp_path, samples, config, model_config, phase):
+    train, val = samples
+    if phase == "train loss":
+        train = [replace(sample, p=np.full_like(sample.p, np.nan)) for sample in train]
+    if phase == "validation loss":
+        val = [replace(sample, p=np.full_like(sample.p, np.inf)) for sample in val]
+    if phase == "train gradient":
+        with patch.object(
+            torch.nn.utils, "clip_grad_norm_", return_value=torch.tensor(torch.inf)
+        ):
+            record = run_training(config, train, val, tmp_path, model_config)
+        assert "Gradient norm" in record["failure_reason"]
+    else:
+        record = run_training(config, train, val, tmp_path, model_config)
+        assert "total_loss" in record["failure_reason"]
+    assert record["status"] == "failed_nonfinite"
+    assert record["step"] == (2 if phase == "validation loss" else 0)
+    assert record["failed_step"] == (2 if phase == "validation loss" else 1)
+    assert not (tmp_path / "latest_checkpoint.pt").exists()
+    assert record == json.loads(
+        (tmp_path / "run_record.json").read_text(encoding="utf-8")
+    )

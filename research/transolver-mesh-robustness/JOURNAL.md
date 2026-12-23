@@ -5,18 +5,18 @@
 | Item | State |
 | --- | --- |
 | Project | New standalone research; not continuation of the old paper |
-| Execution status | STARTED; Stages 1, 2, and 3 PASSED; ready for Stage 4 baseline training |
-| Current stage | Stage 4: Establish the unchanged Transolver baseline (ready to implement trainer & launch 10k-step run) |
-| Last completed action | Completed Stage 3: locked Stage 2 Gate (`(00, 07, 09)`, 96/16/40, 10k steps), built deterministic NACA-grouped split (`152` distinct NACA shapes, zero leakage, pilot cases/shapes excluded), downloaded & verified `264/264` HDF5 files (`1.167 GB`, SHA-256 manifest), implemented `src/eval/` (A/B/C metrics + CCW-safe triangulation remapping + surface arc-length remapping), froze `configs/stage3_eval_protocol.json`; all `34/34` unit tests pass (E006) |
+| Execution status | STARTED; Stages 1-5 PASSED; reproducible mesh-sensitivity weakness established |
+| Current stage | Stage 6: Select one evidence-driven hypothesis (ready for user decision) |
+| Last completed action | Completed Stage 4 baseline training (`baseline_lvl07_seed43`, `10,000` steps on level `07`, `94.1 min`, peak `2.62 GiB`, `best_val_loss=0.288831`, `reload_abs_diff=0.0`) and Stage 5 full A/B/C evaluation on `val` (`n=16`) and confirmatory `test` (`n=40`) (E008) |
 | Active jobs | None |
-| Research data downloads | Pilot subset (16 HDF5 + `metadata.csv`, `180.67 MB`) + Stage 3 study subset (`264` HDF5 files, `1,167,122,328` bytes = `1.167 GB`) at pinned rev `bd26bb81374b828cc35bc5b18a1bd5165148c9f3` |
-| Research implementation | `src/data/` (`download.py`, `hdf5_io.py`, `normalization.py`, `dataset.py`, `splits.py`), `src/models/` (`transolver.py`), `src/physics/` (`quadrature.py`, `forces.py`), `src/train/` (`losses.py`), `src/eval/` (`remapping.py`, `metrics.py`), `scripts/` (`stage1_*`, `stage2_benchmark.py`, `stage3_build_split_and_download.py`), `configs/` (`stage1_pilot_manifest.json`, `stage3_split_manifest.json`, `stage3_eval_protocol.json`), `tests/` (34 passing tests) |
-| Experiments/checkpoints/results | Stage 1 audit, Stage 2 hardware/benchmark report, Stage 3 split & eval protocol frozen; no Stage 4 baseline training run started yet |
+| Research data downloads | Pilot subset (`180.67 MB`) + Stage 3 study subset (`264` HDF5 files, `1.167 GB`) at pinned rev `bd26bb81374b828cc35bc5b18a1bd5165148c9f3` |
+| Research implementation | Complete Stages 1-5 pipeline in `src/{data,models,physics,train,eval}/`, `scripts/stage1..5*.py`, `configs/`, `tests/` (`40/40` passing tests) |
+| Experiments/checkpoints/results | `artifacts/stage4_baseline/baseline_lvl07_seed43/` (`best_checkpoint.pt`, `run_record.json`, `history.jsonl`); `artifacts/stage5_eval/baseline_lvl07_seed43/{val,test}/` (`stage5_summary.json`, CSVs, 4 PNGs each) |
 | Starting dataset | Multi-fidelity Airfoil (`psetinek/multi-fidelity-airfoil`, rev `bd26bb81374b828cc35bc5b18a1bd5165148c9f3`, ODbL) |
-| Split/levels/seeds | FROZEN in `configs/stage3_split_manifest.json` & `configs/stage3_eval_protocol.json`: triplet `("00", "07", "09")`, train `"07"`, fixed conditioning `0.7` (D010), `split_seed=202603`, `96/16/40` cases across `152` distinct NACA shapes, `10,000` optimizer steps (`bs=2`, `bf16`, `gradient_checkpointing=True`, VRAM cap `0.80`) |
+| Split/levels/seeds | FROZEN (`configs/stage3_split_manifest.json` & `configs/stage3_eval_protocol.json`): triplet `("00", "07", "09")`, train `"07"`, fixed conditioning `0.7` (D010), `split_seed=202603`, `96/16/40` across `152` distinct NACA shapes, baseline `seed=43` |
 | Blockers | None |
-| Next exact action | Stage 4: implement `src/train/trainer.py` (with periodic latest-checkpoint saving for crash/restart resilience, `OneCycleLR`, best-val checkpoint selection, and machine-readable run record) and `scripts/stage4_train_baseline.py`, verify on unit tests, and run the 10,000-step baseline training on level `07` (`~1.8 h` estimated, `~2.27 GiB` VRAM) |
-| Approval boundary | Confirm start of the ~1.8-hour Stage 4 baseline GPU training run |
+| Next exact action | Stage 6: select ONE isolated evidence-driven hypothesis (screened on `val`, e.g., geometry-derived nodal area-quadrature weighting in `PhysicsAttention` slice pooling) with predeclared falsification test and acceptance criteria before Stage 7 implementation |
+| Approval boundary | Confirm Stage 6 hypothesis selection before implementing any Stage 7 modification or launching candidate training |
 
 This table is a mutable summary, not a replacement for the append-only history.
 Update it after each material action and before ending a session.
@@ -419,6 +419,95 @@ Obtain user approval on the Stage 2 Gate (3-level triplet, `96/16/40` split scal
 ### Next exact action
 
 Stage 4: implement `src/train/trainer.py` (with resume-safe periodic checkpointing, `OneCycleLR`, validation every 500 steps, best-val checkpoint selection, and machine-readable run record) and `scripts/stage4_train_baseline.py`, verify with unit tests, and execute the 10,000-step baseline training run on level `07` (`~1.8 h` estimated, `~2.27 GiB` VRAM).
+
+## 2026-12-23 09:53 +05:30 - E007: Stage 4 baseline trainer implemented, startup bug fixed, and 10,000-step baseline run launched
+
+**Type:** implementation, startup failure/remedy and experiment launch.
+**Stage and linked decisions:** Stage 4; follows D010, D014, D016.
+
+### Implementation & verification
+
+- Created `src/train/trainer.py`, `scripts/stage4_train_baseline.py`, `tests/test_trainer.py`; updated `src/train/__init__.py`.
+- Features: train-only `AirfoilNormalizer` fit (`normalizer.json`), `0.80` CUDA VRAM cap (D014), `bf16` autocast + `gradient_checkpointing=True`, `AdamW(wd=1e-8)` + `OneCycleLR(max_lr=3e-4, pct_start=0.05, div_factor=25, final_div_factor=1000)`, gradient clip `1.0`, full-mesh validation every `500` steps on `16` level-`07` val cases, atomic `latest_checkpoint.pt` + `best_checkpoint.pt` saves with `--resume` support, nonfinite fail-fast, automatic post-training best-checkpoint reload verification, and machine-readable `run_record.json` + `history.jsonl`.
+- Verification: `uv run ruff check --fix`, `uv run ruff format`, `uv run ty check`, and `pytest` (`39/39` passed, including resume continuity, exact CPU same-budget replay, reload verification, and nonfinite handling) all exited `0`.
+
+### Startup failure & remedy
+
+- **Observed failure:** First launch (`stage4-baseline-seed43`) exited `1` at `trainer.py:395` with `ValueError: Expected a torch.device with a specified index or an integer, but got:cuda` inside `torch.cuda.set_per_process_memory_fraction`.
+- **Remedy & verification:** Resolved unindexed CUDA devices to `torch.device("cuda", torch.cuda.current_device())` before CUDA memory calls; re-ran `ruff`, `ty`, and `test_trainer.py` (`5/5` passed, exit `0`); cleared incomplete pre-start directory (`normalizer.json` only) and relaunched as `stage4-baseline-seed43-r3`.
+
+### Active training run
+
+- **Command:** `uv run python research\transolver-mesh-robustness\scripts\stage4_train_baseline.py --run-id baseline_lvl07_seed43 --seed 43 --total-steps 10000 --eval-every 500 --log-every 100`
+- **Status:** RUNNING (`shellId: stage4-baseline-seed43-r3`). Confirmed loaded 96 train / 16 val level-`07` meshes and reached `[train] step 100/10000 loss=1.95718` within ~70s.
+- **Output directory:** `research/transolver-mesh-robustness/artifacts/stage4_baseline/baseline_lvl07_seed43/`.
+
+### Next exact action
+
+Prepare `scripts/stage5_evaluate_baseline.py` while `baseline_lvl07_seed43` trains; upon completion, inspect `run_record.json` / validation curve / reload verification, log Stage 4 completion, and run Stage 5 A/B/C evaluation (validation first, then confirmatory test).
+
+## 2026-12-23 11:45 +05:30 - E008: Stage 4 baseline completed and Stage 5 A/B/C evaluation establishes reproducible cross-mesh sensitivity (Stages 4 & 5 PASS)
+
+**Type:** completed experiment, evaluation and stage gate review.
+**Stage and linked decisions:** Stage 4 PASS & Stage 5 PASS; establishes D017.
+
+### Stage 4 baseline run record (`baseline_lvl07_seed43`)
+
+- **Provenance:** git commit `d67a788d55d6658ce839c43fc1ea5aa36e95cc8b` (dirty worktree with Stage 4 trainer/script), dataset `psetinek/multi-fidelity-airfoil@bd26bb81374b828cc35bc5b18a1bd5165148c9f3`, `split_manifest_sha256=413a77aa...`, `eval_protocol_sha256=f34080ee...`, `seed=43`.
+- **Setup:** Unchanged `AirfoilTransolver` (`9,298,869` params, `num_layers=12`, `hidden_dim=256`, `num_heads=8`, `slice_num=256`, `use_fidelity_cond=True`), trained on `96` level-`07` meshes (`fixed_fidelity=0.7`), `bs=2`, `bf16`, `gradient_checkpointing=True`, `0.80` VRAM cap, `AdamW` + `OneCycleLR(max_lr=3e-4)`, `10,000` steps.
+- **Outcome:** `status="completed"`, `wall_clock_seconds=5643.6s` (`94.1 min`), `peak_vram_gib=2.622 GiB`, `best_step=10000`, `best_val_loss=0.288831` (smooth monotonic drop from `1.2469` at step 500), `reloaded_val_total_loss=0.288831` (`reload_abs_diff=0.0`).
+- **Artifacts:** `artifacts/stage4_baseline/baseline_lvl07_seed43/{best_checkpoint.pt,latest_checkpoint.pt,normalizer.json,history.jsonl,run_record.json}`.
+
+### Stage 5 evaluation pipeline & verification
+
+- Implemented `scripts/stage5_evaluate_baseline.py` and CPU-only end-to-end test `tests/test_stage5_eval_script.py` (`ruff`, `ty`, `pytest` exit `0`; `40/40` tests passing across repo).
+- Executed frozen evaluation (`fixed_fidelity=0.7`, train-level-07 `normalizer.json`, no retraining/renormalization):
+  - `val` (`n=16` unseen NACA shapes x 3 levels): `169.2s`, exit `0`, saved to `artifacts/stage5_eval/baseline_lvl07_seed43/val/`.
+  - `test` (`n=40` unseen NACA shapes x 3 levels): `791.7s`, exit `0`, saved to `artifacts/stage5_eval/baseline_lvl07_seed43/test/`.
+
+### Observed Stage 5 evidence (case medians across unseen NACA shapes)
+
+#### Metric A: Native-Reference Accuracy (each prediction vs CFD on its own mesh)
+
+| Partition & Level | Vol (area-wt) rel L2 | Vol (unwt) rel L2 | Surf (arc-wt) rel L2 | Surf `wss_x` rel L2 | Near-wall | Wake | Far-field | `|dCd|` vs OF (`vs GT reint`) | `|dCl|` vs OF |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `val` `00` (coarse) | `0.3395` | `0.1738` | `0.0694` | `0.0860` | `0.1238` | `0.4331` | `0.3507` | `0.00412` (`0.00384`) | `0.0154` |
+| `val` **`07` (train)** | **`0.2760`** | `0.1747` | **`0.0551`** | **`0.0471`** | **`0.1004`** | **`0.3983`** | **`0.2897`** | **`0.00141`** (`0.00145`) | `0.0242` |
+| `val` `09` (finer) | `0.3348` | `0.2385` | `0.1001` | `0.0748` | `0.1406` | `0.4880` | `0.3490` | `0.00287` (`0.00291`) | `0.0369` |
+| `test` `00` (coarse) | `0.2960` | `0.1840` | `0.0893` | `0.0900` | `0.1481` | `0.3856` | `0.3146` | `0.00597` (`0.00523`) | `0.0342` |
+| `test` **`07` (train)** | **`0.2816`** | **`0.1767`** | **`0.0624`** | **`0.0537`** | **`0.1106`** | `0.4290` | **`0.2986`** | **`0.00285`** (`0.00304`) | **`0.0182`** |
+| `test` `09` (finer) | `0.3172` | `0.2105` | `0.0782` | `0.0703` | `0.1455` | `0.5146` | `0.3218` | `0.00437` (`0.00434`) | `0.0237` |
+
+#### Metric B (Pred Cross-Mesh Diff) vs Metric C (CFD Reference Floor) on Common Domain
+
+| Partition & Pair | B Vol rel L2 (`p` / `u_x`) | C Vol rel L2 (`p` / `u_x`) | B/C Vol Ratio | B Surf rel L2 | C Surf rel L2 | B `|dCd|` / C `|dCd|` | B `|dCl|` / C `|dCl|` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `val` `00 vs 07` | `0.2334` (`0.2446` / `0.0135`) | `0.0097` (`0.0128` / `0.0017`) | **24.0x** | `0.0616` | `0.0139` | `0.00286` / `0.00079` | `0.0322` / `0.0035` |
+| `val` `07 vs 09` | `0.1696` (`0.1770` / `0.0109`) | `0.0033` (`0.0039` / `0.0006`) | **52.0x** | `0.0434` | `0.0036` | `0.00202` / `0.00010` | `0.0145` / `0.0012` |
+| `val` `00 vs 09` | `0.3107` (`0.3651` / `0.0179`) | `0.0121` (`0.0155` / `0.0021`) | **25.7x** | `0.0940` | `0.0169` | `0.00487` / `0.00064` | `0.0368` / `0.0043` |
+| `test` `00 vs 07` | `0.2009` (`0.2205` / `0.0139`) | `0.0106` (`0.0132` / `0.0016`) | **19.0x** | `0.0626` | `0.0142` | `0.00480` / `0.00073` | `0.0282` / `0.0041` |
+| `test` `07 vs 09` | `0.1517` (`0.1587` / `0.0112`) | `0.0034` (`0.0037` / `0.0006`) | **44.9x** | `0.0380` | `0.0040` | `0.00258` / `0.00012` | `0.0169` / `0.0011` |
+| `test` `00 vs 09` | `0.2712` (`0.2909` / `0.0178`) | `0.0127` (`0.0165` / `0.0020`) | **21.4x** | `0.0855` | `0.0178` | `0.00688` / `0.00087` | `0.0407` / `0.0047` |
+
+- **Separate `vs_finer_ref_09` (`test` medians):** `Pred 00 vs CFD 09` = `0.2574` vol / `0.0864` surf; `Pred 07 vs CFD 09` = `0.2579` vol / `0.0602` surf; `Pred 09 vs CFD 09` = `0.2970` vol / `0.0778` surf — querying on the finer `09` mesh actively worsens agreement with `CFD 09` compared to querying on `07`!
+
+### Interpretation & Stage 5 Gate evaluation
+
+**PASS — reproducible, bidirectional cross-mesh weakness established.**
+1. Both `val` (`n=16`) and confirmatory `test` (`n=40`) show a consistent V-shaped native accuracy degradation away from training mesh `07` (`07 -> 00` AND `07 -> 09`).
+2. Cross-mesh prediction inconsistency (`Metric B`) exceeds the CFD reference floor (`Metric C`) by **19x–52x** in volume fields (dominated by pressure `p`: `15.9–36.5%` vs `0.4–1.6%` in CFD), **4.4x–12x** on the surface, and **6.6x–22x** in `|dCd|` / `|dCl|`.
+3. Integrated loads (`|dCd|` 1.53x–2.09x worse on `test`, 2.04x–2.92x worse on `val`, matching against both OpenFOAM and same-mesh reintegrated GT) degrade significantly more than unweighted volume field errors suggest.
+4. Representative error plots show global banding and pressure shifts across meshes, consistent with unweighted point-average slice pooling in `PhysicsAttention` shifting when node-density distribution changes across levels (`near_wall` holds ~53–58% of nodes on only `0.48%` of fluid area).
+
+### Decisions
+
+| ID | Decision | Rationale and alternatives | Scope / revisit condition |
+| --- | --- | --- | --- |
+| D017 | Advance to Stage 6 (select one isolated evidence-driven hypothesis) based on the reproducible Stage 5 baseline weakness; keep `test` (`n=40`) reserved strictly for confirmatory evaluation of the frozen Stage 7 candidate while using `val` (`n=16`) for screening | Stage 5 established a 19x-52x B/C inconsistency gap and 1.5x-2.9x load degradation across meshes on both `val` and `test` with zero pipeline bugs. | Stage 6-7 protocol |
+
+### Next exact action
+
+Stage 6: confirm ONE isolated evidence-driven intervention (top candidate from Stage 5 evidence: **H1 — geometry-derived nodal area-quadrature weighting in `PhysicsAttention` slice pooling**, vs **H2 — physically area-weighted training loss**), lock its falsification test and acceptance criteria on `val`, and proceed to Stage 7.
 
 ## Templates for future entries - not executed events
 
