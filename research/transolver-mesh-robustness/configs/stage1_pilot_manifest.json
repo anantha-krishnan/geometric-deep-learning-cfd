@@ -1,0 +1,151 @@
+{
+  "dataset_repo": "psetinek/multi-fidelity-airfoil",
+  "dataset_revision": "bd26bb81374b828cc35bc5b18a1bd5165148c9f3",
+  "timestamp": "2026-12-23T03:16:56.088235+00:00",
+  "screening_summary": {
+    "total_rows": 17897,
+    "screened_cases": 1627,
+    "clean_cases": 1620,
+    "excluded_cases": 7,
+    "excluded_sample_ids": [
+      "00204",
+      "00260",
+      "00616",
+      "00628",
+      "01152",
+      "01343",
+      "01346"
+    ],
+    "excluded_by_reason": {
+      "intermediate_rel_l2_gt_1": 3,
+      "nonpositive_cd": 7
+    }
+  },
+  "pilot_cases": [
+    {
+      "sample_id": "00829",
+      "case_id": "mf_dataset828_naca1211_re2_591e6_aoam3p38",
+      "naca_code": "1211",
+      "reynolds": 2591133.49,
+      "aoa_deg": -3.385,
+      "u_inf": 40.158
+    },
+    {
+      "sample_id": "00560",
+      "case_id": "mf_dataset559_naca3319_re4_004e6_aoa4p13",
+      "naca_code": "3319",
+      "reynolds": 4004179.1,
+      "aoa_deg": 4.129,
+      "u_inf": 62.057
+    },
+    {
+      "sample_id": "00410",
+      "case_id": "mf_dataset409_naca17014_re5_365e6_aoa3p99",
+      "naca_code": "17014",
+      "reynolds": 5364814.825,
+      "aoa_deg": 3.991,
+      "u_inf": 83.145
+    },
+    {
+      "sample_id": "01875",
+      "case_id": "mf_dataset_2_874_naca23114_re3_876e6_aoa11p04",
+      "naca_code": "23114",
+      "reynolds": 3875696.77,
+      "aoa_deg": 11.038,
+      "u_inf": 60.066
+    }
+  ],
+  "pilot_levels": [
+    "00",
+    "05",
+    "08",
+    "10"
+  ],
+  "metadata_file": {
+    "path": "datasets/multi-fidelity-airfoil/metadata.csv",
+    "bytes": 4964673,
+    "sha256": "ba82969e7e86fa19e2b13b8840a63e45e65d8644340305729df99ba7c10730c1"
+  },
+  "files": [
+    {
+      "path": "datasets/multi-fidelity-airfoil/00829/00.h5",
+      "bytes": 1508912,
+      "sha256": "114ccc73e11038e498d8e299af5b2fb03b82d31bcf436be6c73ae1101b7d1bb8"
+    },
+    {
+      "path": "datasets/multi-fidelity-airfoil/00829/05.h5",
+      "bytes": 2061192,
+      "sha256": "a5db0f19c0e3352775f0b3eaff9269e56462890c9c02f191f99de0a91b125cda"
+    },
+    {
+      "path": "datasets/multi-fidelity-airfoil/00829/08.h5",
+      "bytes": 5404560,
+      "sha256": "37488cd17c61ee7f970b82af6dc90ab1a2253f5e4819ef0a24c323351bcebd1b"
+    },
+    {
+      "path": "datasets/multi-fidelity-airfoil/00829/10.h5",
+      "bytes": 34859400,
+      "sha256": "bf0380c97bcff84684cf7c14cd4c017276ec36873563af0b0260884b8a572384"
+    },
+    {
+      "path": "datasets/multi-fidelity-airfoil/00560/00.h5",
+      "bytes": 1507512,
+      "sha256": "d8bdac26f807b04a0db8562b8959e0fa7afff84a27e47ddab25e47e48ff079a3"
+    },
+    {
+      "path": "datasets/multi-fidelity-airfoil/00560/05.h5",
+      "bytes": 2059272,
+      "sha256": "1f19b9213f05c9e231e22606d54ab0995ee3463738ed7cc9fcdb4ea77cd02c03"
+    },
+    {
+      "path": "datasets/multi-fidelity-airfoil/00560/08.h5",
+      "bytes": 5185072,
+      "sha256": "0875f281f110bc7c0b18ce8006662fdfb75bb63f10d6f9f5609c81e311290115"
+    },
+    {
+      "path": "datasets/multi-fidelity-airfoil/00560/10.h5",
+      "bytes": 34490088,
+      "sha256": "5983ed9ccbb5a61d18e8a4187dbe4460bb4ef7d516a64e4f93d29b44c099c02f"
+    },
+    {
+      "path": "datasets/multi-fidelity-airfoil/00410/00.h5",
+      "bytes": 1500432,
+      "sha256": "1372cb9e781342d1d691721e409501482d7e904b90c20ffe5d765708fabc5be8"
+    },
+    {
+      "path": "datasets/multi-fidelity-airfoil/00410/05.h5",
+      "bytes": 2050656,
+      "sha256": "294e0e23ac1d4d65f2c0d83eeaf5da7ca6b14abee9f0c77fcfb63d9966434918"
+    },
+    {
+      "path": "datasets/multi-fidelity-airfoil/00410/08.h5",
+      "bytes": 5301512,
+      "sha256": "8a8057e314bc835b329990a6b6a86bca24d09cb6e616f77f91035ca7af62f698"
+    },
+    {
+      "path": "datasets/multi-fidelity-airfoil/00410/10.h5",
+      "bytes": 34530208,
+      "sha256": "9a0d05a0926c8e427bcae4a682b58fbb1491c6afac448072f61cd1207132ef96"
+    },
+    {
+      "path": "datasets/multi-fidelity-airfoil/01875/00.h5",
+      "bytes": 1526672,
+      "sha256": "da37b79c1293c74082adf2c821f36eb1f7978a29e510b5424d0ddc79fed7dafa"
+    },
+    {
+      "path": "datasets/multi-fidelity-airfoil/01875/05.h5",
+      "bytes": 2259216,
+      "sha256": "3f234a3872a0d42f66f41957e1473d0cd49bc5db64e03ccca77230e64f484691"
+    },
+    {
+      "path": "datasets/multi-fidelity-airfoil/01875/08.h5",
+      "bytes": 5566560,
+      "sha256": "a5ce7145dd9814b5f92c3e73f3a9e2a415c220501721d7b0417530d89b373376"
+    },
+    {
+      "path": "datasets/multi-fidelity-airfoil/01875/10.h5",
+      "bytes": 35894936,
+      "sha256": "424ba44b2a1b976b7891e074484c166e9916d002e3ec2379e89e00be9c2aa0b0"
+    }
+  ]
+}

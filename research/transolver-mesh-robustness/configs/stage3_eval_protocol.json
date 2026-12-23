@@ -1,0 +1,216 @@
+{
+  "protocol_version": "stage3-eval-v1",
+  "frozen_date": "2026-12-23",
+  "provenance": {
+    "dataset_repo": "psetinek/multi-fidelity-airfoil",
+    "dataset_revision": "bd26bb81374b828cc35bc5b18a1bd5165148c9f3",
+    "upstream_code_repo": "psetinek/multi-fidelity-neural-surrogates",
+    "upstream_code_revision": "f5a5f77111aabb11cf93dbebbf87bf0d4d98742c"
+  },
+  "mesh_levels": {
+    "triplet": ["00", "07", "09"],
+    "coarse": "00",
+    "medium_train": "07",
+    "finer": "09",
+    "cross_mesh_pairs": [
+      ["00", "07"],
+      ["07", "09"],
+      ["00", "09"]
+    ],
+    "reference_mesh_in_pair": "second_element_finer"
+  },
+  "conditioning": {
+    "decision_id": "D010",
+    "strategy": "fixed_at_training_level",
+    "fixed_fidelity_raw": 0.7,
+    "applied_to_eval_levels": ["00", "07", "09"],
+    "rationale": "Hold fidelity_raw fixed at the training level (0.7) during all cross-mesh evaluations so mesh-transfer behavior is not confounded with unseen DiT AdaLN conditioning values."
+  },
+  "splits": {
+    "train_cases": 96,
+    "val_cases": 16,
+    "test_cases": 40,
+    "total_physical_cases": 152,
+    "grouping_key": "naca_code",
+    "all_levels_same_partition": true,
+    "permanently_excluded_pilot_cases": ["00829", "00560", "00410", "01875"],
+    "screened_out_corrupted_cases": [
+      "00204",
+      "00260",
+      "00616",
+      "00628",
+      "01152",
+      "01343",
+      "01346"
+    ],
+    "split_roles": {
+      "train": "Model training and normalizer fitting on level 07 only",
+      "val": "Checkpoint selection on level 07 and exploratory diagnosis across (00, 07, 09)",
+      "test": "Reserved confirmatory evaluation only after baseline/candidate protocol is fixed"
+    }
+  },
+  "normalization": {
+    "fit_partition": "train",
+    "fit_level": "07",
+    "reused_without_refit_on_eval_levels": true,
+    "coords_channels": ["x", "y"],
+    "input_feature_channels": [
+      "u_in_x",
+      "u_in_y",
+      "sdf",
+      "normal_x",
+      "normal_y",
+      "on_surface"
+    ],
+    "target_channels": ["u_x", "u_y", "p", "wss_x", "wss_y"]
+  },
+  "training_budget": {
+    "train_level": "07",
+    "optimizer": "AdamW",
+    "weight_decay": 1e-8,
+    "scheduler": "OneCycleLR",
+    "max_lr": 0.0003,
+    "optimizer_steps": 10000,
+    "batch_size": 2,
+    "precision": "bf16",
+    "gradient_checkpointing": true,
+    "node_subsampling": false,
+    "eval_every_steps": 500,
+    "checkpoint_selection": {
+      "metric": "val_total_loss",
+      "level": "07",
+      "mode": "min",
+      "loss_module": "AirfoilRelL2Loss"
+    },
+    "cuda_per_process_memory_fraction": 0.8
+  },
+  "physical_region_masks": {
+    "definition_basis": "fixed_chord_scaled_coordinates",
+    "near_wall": "sdf <= 0.05",
+    "wake": "(x >= 1.0) & (abs(y) <= 0.5) & (sdf > 0.05)",
+    "far_field": "~(near_wall | wake)"
+  },
+  "common_domain": {
+    "stage1_verified_common_bbox": {
+      "x_bounds": [-2.1581, 4.2258],
+      "y_bounds": [-1.6158, 1.6141]
+    },
+    "volume_grid": {
+      "x_bounds": [-1.9, 3.9],
+      "y_bounds": [-1.4, 1.4],
+      "nx": 240,
+      "ny": 120,
+      "total_points": 28800,
+      "interpolator": "matplotlib.tri.LinearTriInterpolator",
+      "triangle_orientation": "enforced_ccw",
+      "mask_policy": "shared_valid_native_fluid_mask_excludes_exterior_and_airfoil_hole"
+    },
+    "surface_arc_grid": {
+      "n_grid": 512,
+      "start_anchor": "trailing_edge_max_x_max_y",
+      "winding": "ccw_upper_surface_first",
+      "parameter_range": "[0, 1)_uniform_normalized_arc_length",
+      "interpolation": "periodic_linear",
+      "decision_id": "D013"
+    }
+  },
+  "metrics": {
+    "case_level_aggregation": {
+      "unit": "physical_case",
+      "pool_raw_nodes_across_cases": false,
+      "statistics": ["mean", "median", "std", "p10", "p90"]
+    },
+    "metric_a_native_accuracy": {
+      "description": "Compare model predictions against native CFD reference on each mesh level.",
+      "primary": [
+        "volume_weighted_rel_l2",
+        "surface_weighted_rel_l2",
+        "abs_err_cd_vs_of",
+        "abs_err_cl_vs_of",
+        "abs_err_cd_vs_gt_reint",
+        "abs_err_cl_vs_gt_reint"
+      ],
+      "secondary": [
+        "volume_weighted_rmse",
+        "surface_weighted_rmse",
+        "volume_weighted_rel_l2_ux",
+        "volume_weighted_rel_l2_uy",
+        "volume_weighted_rel_l2_p",
+        "surface_weighted_rel_l2_p",
+        "surface_weighted_rel_l2_wss_x",
+        "surface_weighted_rel_l2_wss_y",
+        "region_near_wall_weighted_rel_l2",
+        "region_wake_weighted_rel_l2",
+        "region_far_field_weighted_rel_l2",
+        "volume_rel_l2",
+        "surface_rel_l2",
+        "total_rel_l2"
+      ],
+      "quadrature": {
+        "volume": "lumped_nodal_area_weights_abs_tri_area_div_3",
+        "surface": "lumped_vertex_arc_length_weights_seg_length_div_2"
+      },
+      "force_integration": {
+        "normal_sign": 1.0,
+        "wss_sign": -1.0,
+        "c_ref": 1.0,
+        "dual_reference_decision_id": "D013"
+      }
+    },
+    "metric_b_cross_mesh_prediction_consistency": {
+      "description": "Compare model predictions across mesh pairs on the pinned common volume grid, surface arc grid, and integrated native loads.",
+      "primary": [
+        "volume_rel_l2",
+        "surface_rel_l2",
+        "abs_diff_cd",
+        "abs_diff_cl"
+      ],
+      "secondary": [
+        "volume_rmse",
+        "surface_rmse",
+        "volume_rel_l2_ux",
+        "volume_rel_l2_uy",
+        "volume_rel_l2_p",
+        "surface_rel_l2_p",
+        "surface_rel_l2_wss_x",
+        "surface_rel_l2_wss_y",
+        "n_shared_points",
+        "shared_valid_fraction"
+      ]
+    },
+    "metric_c_cfd_reference_differences": {
+      "description": "Identical common-domain and native-load comparison on ground-truth CFD pairs; establishes the numerical-discretization reference floor.",
+      "primary": [
+        "volume_rel_l2",
+        "surface_rel_l2",
+        "abs_diff_cd",
+        "abs_diff_cl"
+      ],
+      "secondary": [
+        "volume_rmse",
+        "surface_rmse",
+        "volume_rel_l2_ux",
+        "volume_rel_l2_uy",
+        "volume_rel_l2_p",
+        "surface_rel_l2_p",
+        "surface_rel_l2_wss_x",
+        "surface_rel_l2_wss_y"
+      ]
+    }
+  },
+  "predeclared_ceilings_and_tradeoffs": {
+    "resource_ceilings": {
+      "gpu_memory_fraction_cap": 0.8,
+      "max_vram_gib": 12.74,
+      "max_single_seed_train_hours": 3.0,
+      "max_subset_download_gb": 2.0
+    },
+    "acceptable_tradeoffs_for_future_interventions": {
+      "max_in_distribution_level07_field_regression_relative": 0.05,
+      "max_in_distribution_level07_load_regression_relative": 0.05,
+      "max_train_step_latency_overhead_factor": 1.25,
+      "max_train_vram_overhead_factor": 1.25,
+      "note": "Predeclared before Stage 4 baseline training and Stage 5 evaluation. No predetermined numerical weakness or improvement threshold is assumed."
+    }
+  }
+}

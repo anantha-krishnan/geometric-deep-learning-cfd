@@ -1,0 +1,3863 @@
+{
+  "dataset_repo": "psetinek/multi-fidelity-airfoil",
+  "dataset_revision": "bd26bb81374b828cc35bc5b18a1bd5165148c9f3",
+  "metadata_file": {
+    "path": "datasets/multi-fidelity-airfoil/metadata.csv",
+    "bytes": 4964673,
+    "sha256": "ba82969e7e86fa19e2b13b8840a63e45e65d8644340305729df99ba7c10730c1"
+  },
+  "split_seed": 202603,
+  "levels": {
+    "coarse": "00",
+    "medium": "07",
+    "finer": "09",
+    "train": "07"
+  },
+  "excluded_pilot_ids": [
+    "00410",
+    "00560",
+    "00829",
+    "01875"
+  ],
+  "excluded_pilot_naca_codes": [
+    "1211",
+    "17014",
+    "23114",
+    "3319"
+  ],
+  "selection_rule": {
+    "clean_case_count": 1620,
+    "clean_unique_naca_count": 1003,
+    "eligible_case_count": 1611,
+    "eligible_unique_naca_count": 999,
+    "representative": "One uniform seeded draw per NACA code, traversing codes in sorted order and candidates in sample_id order.",
+    "assignment": "Use the same seeded RNG to sample without replacement from the remaining representatives. Apportion each partition by largest remainder within nested family, AoA and Re strata; break quota ties by ascending stratum key. Cutoffs are upper-inclusive; Re cutoffs are representative-pool tertiles.",
+    "partition_order": [
+      "val",
+      "test",
+      "train"
+    ],
+    "aoa_cutoffs_deg": [
+      0,
+      5,
+      10
+    ],
+    "reynolds_cutoffs": [
+      3362363.182,
+      4748153.643
+    ]
+  },
+  "partition_summary": {
+    "train": {
+      "count": 96,
+      "unique_naca_count": 96,
+      "naca_family_counts": {
+        "4-digit": 46,
+        "5-digit": 50
+      },
+      "reynolds": {
+        "min": 2018965.572,
+        "median": 4140575.8805,
+        "max": 5834263.706
+      },
+      "aoa_deg": {
+        "min": -4.535,
+        "median": 3.2305,
+        "max": 13.986
+      },
+      "high_aoa_count": 14
+    },
+    "val": {
+      "count": 16,
+      "unique_naca_count": 16,
+      "naca_family_counts": {
+        "4-digit": 8,
+        "5-digit": 8
+      },
+      "reynolds": {
+        "min": 2350675.217,
+        "median": 3940123.1675,
+        "max": 5802204.427
+      },
+      "aoa_deg": {
+        "min": -4.469,
+        "median": 4.5465,
+        "max": 11.955
+      },
+      "high_aoa_count": 3
+    },
+    "test": {
+      "count": 40,
+      "unique_naca_count": 40,
+      "naca_family_counts": {
+        "4-digit": 19,
+        "5-digit": 21
+      },
+      "reynolds": {
+        "min": 2249580.332,
+        "median": 4164186.704,
+        "max": 5991526.977
+      },
+      "aoa_deg": {
+        "min": -4.605,
+        "median": 4.1355,
+        "max": 13.494
+      },
+      "high_aoa_count": 5
+    }
+  },
+  "partitions": {
+    "train": [
+      {
+        "sample_id": "00063",
+        "case_id": "mf_dataset062_naca3006_re3_241e6_aoa1p48",
+        "naca_code": "3006",
+        "naca_family": "4-digit",
+        "reynolds": 3241338.696,
+        "aoa_deg": 1.479,
+        "u_inf": 50.235
+      },
+      {
+        "sample_id": "00116",
+        "case_id": "mf_dataset115_naca6510_re3_947e6_aoa2p07",
+        "naca_code": "6510",
+        "naca_family": "4-digit",
+        "reynolds": 3946633.323,
+        "aoa_deg": 2.067,
+        "u_inf": 61.166
+      },
+      {
+        "sample_id": "00121",
+        "case_id": "mf_dataset120_naca33109_re5_135e6_aoa3p25",
+        "naca_code": "33109",
+        "naca_family": "5-digit",
+        "reynolds": 5135296.438,
+        "aoa_deg": 3.247,
+        "u_inf": 79.588
+      },
+      {
+        "sample_id": "00130",
+        "case_id": "mf_dataset129_naca0009_re2_458e6_aoa9p03",
+        "naca_code": "0009",
+        "naca_family": "4-digit",
+        "reynolds": 2458120.294,
+        "aoa_deg": 9.028,
+        "u_inf": 38.096
+      },
+      {
+        "sample_id": "00137",
+        "case_id": "mf_dataset136_naca27114_re3_973e6_aoa12p34",
+        "naca_code": "27114",
+        "naca_family": "5-digit",
+        "reynolds": 3973159.903,
+        "aoa_deg": 12.343,
+        "u_inf": 61.577
+      },
+      {
+        "sample_id": "00148",
+        "case_id": "mf_dataset147_naca3415_re4_685e6_aoam2p21",
+        "naca_code": "3415",
+        "naca_family": "4-digit",
+        "reynolds": 4684925.653,
+        "aoa_deg": -2.208,
+        "u_inf": 72.608
+      },
+      {
+        "sample_id": "00164",
+        "case_id": "mf_dataset163_naca2516_re2_123e6_aoam4p54",
+        "naca_code": "2516",
+        "naca_family": "4-digit",
+        "reynolds": 2123271.338,
+        "aoa_deg": -4.535,
+        "u_inf": 32.907
+      },
+      {
+        "sample_id": "00168",
+        "case_id": "mf_dataset167_naca34118_re5_71e6_aoam1p10",
+        "naca_code": "34118",
+        "naca_family": "5-digit",
+        "reynolds": 5709841.834,
+        "aoa_deg": -1.096,
+        "u_inf": 88.492
+      },
+      {
+        "sample_id": "00169",
+        "case_id": "mf_dataset168_naca44108_re3_277e6_aoa1p42",
+        "naca_code": "44108",
+        "naca_family": "5-digit",
+        "reynolds": 3276529.954,
+        "aoa_deg": 1.417,
+        "u_inf": 50.78
+      },
+      {
+        "sample_id": "00212",
+        "case_id": "mf_dataset211_naca5007_re5_405e6_aoa6p79",
+        "naca_code": "5007",
+        "naca_family": "4-digit",
+        "reynolds": 5404526.507,
+        "aoa_deg": 6.787,
+        "u_inf": 83.76
+      },
+      {
+        "sample_id": "00227",
+        "case_id": "mf_dataset226_naca28114_re5_522e6_aoa10p21",
+        "naca_code": "28114",
+        "naca_family": "5-digit",
+        "reynolds": 5521521.201,
+        "aoa_deg": 10.208,
+        "u_inf": 85.573
+      },
+      {
+        "sample_id": "00228",
+        "case_id": "mf_dataset227_naca07109_re3_462e6_aoa5p55",
+        "naca_code": "07109",
+        "naca_family": "5-digit",
+        "reynolds": 3461513.853,
+        "aoa_deg": 5.549,
+        "u_inf": 53.647
+      },
+      {
+        "sample_id": "00235",
+        "case_id": "mf_dataset234_naca24106_re2_399e6_aoa5p57",
+        "naca_code": "24106",
+        "naca_family": "5-digit",
+        "reynolds": 2399449.909,
+        "aoa_deg": 5.571,
+        "u_inf": 37.187
+      },
+      {
+        "sample_id": "00267",
+        "case_id": "mf_dataset266_naca34120_re2_043e6_aoam3p60",
+        "naca_code": "34120",
+        "naca_family": "5-digit",
+        "reynolds": 2042910.58,
+        "aoa_deg": -3.601,
+        "u_inf": 31.661
+      },
+      {
+        "sample_id": "00300",
+        "case_id": "mf_dataset299_naca25114_re2_148e6_aoa7p84",
+        "naca_code": "25114",
+        "naca_family": "5-digit",
+        "reynolds": 2147882.909,
+        "aoa_deg": 7.845,
+        "u_inf": 33.288
+      },
+      {
+        "sample_id": "00305",
+        "case_id": "mf_dataset304_naca4210_re4_29e6_aoa1p08",
+        "naca_code": "4210",
+        "naca_family": "4-digit",
+        "reynolds": 4289722.056,
+        "aoa_deg": 1.076,
+        "u_inf": 66.483
+      },
+      {
+        "sample_id": "00346",
+        "case_id": "mf_dataset345_naca2612_re5_374e6_aoa1p92",
+        "naca_code": "2612",
+        "naca_family": "4-digit",
+        "reynolds": 5374299.806,
+        "aoa_deg": 1.915,
+        "u_inf": 83.292
+      },
+      {
+        "sample_id": "00402",
+        "case_id": "mf_dataset401_naca34015_re2_019e6_aoa7p77",
+        "naca_code": "34015",
+        "naca_family": "5-digit",
+        "reynolds": 2018965.572,
+        "aoa_deg": 7.769,
+        "u_inf": 31.29
+      },
+      {
+        "sample_id": "00413",
+        "case_id": "mf_dataset412_naca34109_re5_052e6_aoam3p38",
+        "naca_code": "34109",
+        "naca_family": "5-digit",
+        "reynolds": 5051612.076,
+        "aoa_deg": -3.377,
+        "u_inf": 78.291
+      },
+      {
+        "sample_id": "00414",
+        "case_id": "mf_dataset413_naca16016_re5_046e6_aoam2p20",
+        "naca_code": "16016",
+        "naca_family": "5-digit",
+        "reynolds": 5045730.253,
+        "aoa_deg": -2.199,
+        "u_inf": 78.199
+      },
+      {
+        "sample_id": "00416",
+        "case_id": "mf_dataset415_naca46010_re5_669e6_aoa7p13",
+        "naca_code": "46010",
+        "naca_family": "5-digit",
+        "reynolds": 5669350.69,
+        "aoa_deg": 7.126,
+        "u_inf": 87.864
+      },
+      {
+        "sample_id": "00418",
+        "case_id": "mf_dataset417_naca37109_re3_23e6_aoa13p99",
+        "naca_code": "37109",
+        "naca_family": "5-digit",
+        "reynolds": 3230140.29,
+        "aoa_deg": 13.986,
+        "u_inf": 50.061
+      },
+      {
+        "sample_id": "00428",
+        "case_id": "mf_dataset427_naca06111_re5_834e6_aoa2p15",
+        "naca_code": "06111",
+        "naca_family": "5-digit",
+        "reynolds": 5833716.724,
+        "aoa_deg": 2.154,
+        "u_inf": 90.412
+      },
+      {
+        "sample_id": "00476",
+        "case_id": "mf_dataset475_naca16111_re2_312e6_aoa8p78",
+        "naca_code": "16111",
+        "naca_family": "5-digit",
+        "reynolds": 2312433.572,
+        "aoa_deg": 8.778,
+        "u_inf": 35.838
+      },
+      {
+        "sample_id": "00477",
+        "case_id": "mf_dataset476_naca04012_re3_928e6_aoam3p50",
+        "naca_code": "04012",
+        "naca_family": "5-digit",
+        "reynolds": 3928123.038,
+        "aoa_deg": -3.5,
+        "u_inf": 60.879
+      },
+      {
+        "sample_id": "00480",
+        "case_id": "mf_dataset479_naca2007_re5_034e6_aoam2p24",
+        "naca_code": "2007",
+        "naca_family": "4-digit",
+        "reynolds": 5034078.119,
+        "aoa_deg": -2.24,
+        "u_inf": 78.019
+      },
+      {
+        "sample_id": "00499",
+        "case_id": "mf_dataset498_naca5506_re2_161e6_aoam0p88",
+        "naca_code": "5506",
+        "naca_family": "4-digit",
+        "reynolds": 2160605.198,
+        "aoa_deg": -0.884,
+        "u_inf": 33.485
+      },
+      {
+        "sample_id": "00527",
+        "case_id": "mf_dataset526_naca5510_re4_458e6_aoa12p11",
+        "naca_code": "5510",
+        "naca_family": "4-digit",
+        "reynolds": 4457518.962,
+        "aoa_deg": 12.113,
+        "u_inf": 69.083
+      },
+      {
+        "sample_id": "00530",
+        "case_id": "mf_dataset529_naca03014_re3_058e6_aoam0p53",
+        "naca_code": "03014",
+        "naca_family": "5-digit",
+        "reynolds": 3058159.245,
+        "aoa_deg": -0.528,
+        "u_inf": 47.396
+      },
+      {
+        "sample_id": "00591",
+        "case_id": "mf_dataset590_naca47010_re5_496e6_aoa13p43",
+        "naca_code": "47010",
+        "naca_family": "5-digit",
+        "reynolds": 5495553.992,
+        "aoa_deg": 13.434,
+        "u_inf": 85.171
+      },
+      {
+        "sample_id": "00604",
+        "case_id": "mf_dataset603_naca5015_re2_169e6_aoa11p01",
+        "naca_code": "5015",
+        "naca_family": "4-digit",
+        "reynolds": 2169402.206,
+        "aoa_deg": 11.012,
+        "u_inf": 33.622
+      },
+      {
+        "sample_id": "00621",
+        "case_id": "mf_dataset620_naca6212_re3_206e6_aoa6p72",
+        "naca_code": "6212",
+        "naca_family": "4-digit",
+        "reynolds": 3206048.357,
+        "aoa_deg": 6.719,
+        "u_inf": 49.688
+      },
+      {
+        "sample_id": "00630",
+        "case_id": "mf_dataset629_naca7709_re5_405e6_aoam0p27",
+        "naca_code": "7709",
+        "naca_family": "4-digit",
+        "reynolds": 5404524.399,
+        "aoa_deg": -0.273,
+        "u_inf": 83.76
+      },
+      {
+        "sample_id": "00651",
+        "case_id": "mf_dataset650_naca1416_re3_418e6_aoa9p99",
+        "naca_code": "1416",
+        "naca_family": "4-digit",
+        "reynolds": 3418103.873,
+        "aoa_deg": 9.992,
+        "u_inf": 52.974
+      },
+      {
+        "sample_id": "00708",
+        "case_id": "mf_dataset707_naca07010_re2_651e6_aoa3p95",
+        "naca_code": "07010",
+        "naca_family": "5-digit",
+        "reynolds": 2650973.944,
+        "aoa_deg": 3.948,
+        "u_inf": 41.085
+      },
+      {
+        "sample_id": "00727",
+        "case_id": "mf_dataset726_naca4712_re3_747e6_aoa3p00",
+        "naca_code": "4712",
+        "naca_family": "4-digit",
+        "reynolds": 3746869.557,
+        "aoa_deg": 3.001,
+        "u_inf": 58.07
+      },
+      {
+        "sample_id": "00748",
+        "case_id": "mf_dataset747_naca4314_re5_812e6_aoam3p15",
+        "naca_code": "4314",
+        "naca_family": "4-digit",
+        "reynolds": 5811597.58,
+        "aoa_deg": -3.145,
+        "u_inf": 90.069
+      },
+      {
+        "sample_id": "00755",
+        "case_id": "mf_dataset754_naca4305_re2_964e6_aoa2p86",
+        "naca_code": "4305",
+        "naca_family": "4-digit",
+        "reynolds": 2963882.3,
+        "aoa_deg": 2.858,
+        "u_inf": 45.935
+      },
+      {
+        "sample_id": "00782",
+        "case_id": "mf_dataset781_naca4010_re2_772e6_aoam3p73",
+        "naca_code": "4010",
+        "naca_family": "4-digit",
+        "reynolds": 2772165.963,
+        "aoa_deg": -3.733,
+        "u_inf": 42.963
+      },
+      {
+        "sample_id": "00841",
+        "case_id": "mf_dataset840_naca18005_re4_93e6_aoa3p60",
+        "naca_code": "18005",
+        "naca_family": "5-digit",
+        "reynolds": 4929654.012,
+        "aoa_deg": 3.599,
+        "u_inf": 76.401
+      },
+      {
+        "sample_id": "00883",
+        "case_id": "mf_dataset882_naca1219_re4_73e6_aoa12p21",
+        "naca_code": "1219",
+        "naca_family": "4-digit",
+        "reynolds": 4729982.016,
+        "aoa_deg": 12.213,
+        "u_inf": 73.306
+      },
+      {
+        "sample_id": "00991",
+        "case_id": "mf_dataset990_naca14110_re5_122e6_aoa4p52",
+        "naca_code": "14110",
+        "naca_family": "5-digit",
+        "reynolds": 5122324.55,
+        "aoa_deg": 4.523,
+        "u_inf": 79.387
+      },
+      {
+        "sample_id": "00998",
+        "case_id": "mf_dataset997_naca0309_re3_483e6_aoa8p20",
+        "naca_code": "0309",
+        "naca_family": "4-digit",
+        "reynolds": 3483192.097,
+        "aoa_deg": 8.199,
+        "u_inf": 53.983
+      },
+      {
+        "sample_id": "01000",
+        "case_id": "mf_dataset999_naca2217_re3_894e6_aoa3p33",
+        "naca_code": "2217",
+        "naca_family": "4-digit",
+        "reynolds": 3893957.604,
+        "aoa_deg": 3.333,
+        "u_inf": 60.349
+      },
+      {
+        "sample_id": "01013",
+        "case_id": "mf_dataset_2_012_naca4612_re2_868e6_aoam0p42",
+        "naca_code": "4612",
+        "naca_family": "4-digit",
+        "reynolds": 2868493.266,
+        "aoa_deg": -0.421,
+        "u_inf": 44.456
+      },
+      {
+        "sample_id": "01046",
+        "case_id": "mf_dataset_2_045_naca0019_re4_156e6_aoa2p67",
+        "naca_code": "0019",
+        "naca_family": "4-digit",
+        "reynolds": 4156495.271,
+        "aoa_deg": 2.671,
+        "u_inf": 64.418
+      },
+      {
+        "sample_id": "01064",
+        "case_id": "mf_dataset_2_063_naca15111_re4_125e6_aoa4p01",
+        "naca_code": "15111",
+        "naca_family": "5-digit",
+        "reynolds": 4124656.49,
+        "aoa_deg": 4.011,
+        "u_inf": 63.925
+      },
+      {
+        "sample_id": "01123",
+        "case_id": "mf_dataset_2_122_naca26018_re4_655e6_aoa1p28",
+        "naca_code": "26018",
+        "naca_family": "5-digit",
+        "reynolds": 4654792.01,
+        "aoa_deg": 1.285,
+        "u_inf": 72.141
+      },
+      {
+        "sample_id": "01137",
+        "case_id": "mf_dataset_2_136_naca1506_re4_831e6_aoam1p61",
+        "naca_code": "1506",
+        "naca_family": "4-digit",
+        "reynolds": 4831114.363,
+        "aoa_deg": -1.606,
+        "u_inf": 74.873
+      },
+      {
+        "sample_id": "01154",
+        "case_id": "mf_dataset_2_153_naca06017_re4_257e6_aoa1p48",
+        "naca_code": "06017",
+        "naca_family": "5-digit",
+        "reynolds": 4256575.541,
+        "aoa_deg": 1.478,
+        "u_inf": 65.969
+      },
+      {
+        "sample_id": "01164",
+        "case_id": "mf_dataset_2_163_naca47011_re3_256e6_aoam4p24",
+        "naca_code": "47011",
+        "naca_family": "5-digit",
+        "reynolds": 3256217.325,
+        "aoa_deg": -4.242,
+        "u_inf": 50.465
+      },
+      {
+        "sample_id": "01169",
+        "case_id": "mf_dataset_2_168_naca03114_re4_484e6_aoa0p45",
+        "naca_code": "03114",
+        "naca_family": "5-digit",
+        "reynolds": 4484017.879,
+        "aoa_deg": 0.448,
+        "u_inf": 69.494
+      },
+      {
+        "sample_id": "01174",
+        "case_id": "mf_dataset_2_173_naca7011_re4_822e6_aoam0p45",
+        "naca_code": "7011",
+        "naca_family": "4-digit",
+        "reynolds": 4822098.425,
+        "aoa_deg": -0.445,
+        "u_inf": 74.734
+      },
+      {
+        "sample_id": "01179",
+        "case_id": "mf_dataset_2_178_naca0411_re5_834e6_aoa9p38",
+        "naca_code": "0411",
+        "naca_family": "4-digit",
+        "reynolds": 5834263.706,
+        "aoa_deg": 9.38,
+        "u_inf": 90.42
+      },
+      {
+        "sample_id": "01205",
+        "case_id": "mf_dataset_2_204_naca14008_re4_972e6_aoa10p05",
+        "naca_code": "14008",
+        "naca_family": "5-digit",
+        "reynolds": 4971793.257,
+        "aoa_deg": 10.047,
+        "u_inf": 77.054
+      },
+      {
+        "sample_id": "01221",
+        "case_id": "mf_dataset_2_220_naca35006_re4_764e6_aoa7p72",
+        "naca_code": "35006",
+        "naca_family": "5-digit",
+        "reynolds": 4764226.569,
+        "aoa_deg": 7.716,
+        "u_inf": 73.837
+      },
+      {
+        "sample_id": "01222",
+        "case_id": "mf_dataset_2_221_naca2314_re4_484e6_aoam0p43",
+        "naca_code": "2314",
+        "naca_family": "4-digit",
+        "reynolds": 4483549.454,
+        "aoa_deg": -0.435,
+        "u_inf": 69.487
+      },
+      {
+        "sample_id": "01223",
+        "case_id": "mf_dataset_2_222_naca2220_re2_76e6_aoa6p03",
+        "naca_code": "2220",
+        "naca_family": "4-digit",
+        "reynolds": 2759538.938,
+        "aoa_deg": 6.033,
+        "u_inf": 42.768
+      },
+      {
+        "sample_id": "01227",
+        "case_id": "mf_dataset_2_226_naca45119_re2_555e6_aoa12p88",
+        "naca_code": "45119",
+        "naca_family": "5-digit",
+        "reynolds": 2555110.605,
+        "aoa_deg": 12.88,
+        "u_inf": 39.599
+      },
+      {
+        "sample_id": "01242",
+        "case_id": "mf_dataset_2_241_naca37111_re5_809e6_aoa7p73",
+        "naca_code": "37111",
+        "naca_family": "5-digit",
+        "reynolds": 5808893.248,
+        "aoa_deg": 7.728,
+        "u_inf": 90.027
+      },
+      {
+        "sample_id": "01284",
+        "case_id": "mf_dataset_2_283_naca3520_re2_977e6_aoa3p21",
+        "naca_code": "3520",
+        "naca_family": "4-digit",
+        "reynolds": 2976800.545,
+        "aoa_deg": 3.214,
+        "u_inf": 46.135
+      },
+      {
+        "sample_id": "01309",
+        "case_id": "mf_dataset_2_308_naca7611_re4_636e6_aoam0p48",
+        "naca_code": "7611",
+        "naca_family": "4-digit",
+        "reynolds": 4635622.959,
+        "aoa_deg": -0.482,
+        "u_inf": 71.844
+      },
+      {
+        "sample_id": "01333",
+        "case_id": "mf_dataset_2_332_naca5509_re5_729e6_aoa7p29",
+        "naca_code": "5509",
+        "naca_family": "4-digit",
+        "reynolds": 5729071.852,
+        "aoa_deg": 7.286,
+        "u_inf": 88.79
+      },
+      {
+        "sample_id": "01369",
+        "case_id": "mf_dataset_2_368_naca04020_re2_151e6_aoam3p10",
+        "naca_code": "04020",
+        "naca_family": "5-digit",
+        "reynolds": 2151176.986,
+        "aoa_deg": -3.096,
+        "u_inf": 33.339
+      },
+      {
+        "sample_id": "01373",
+        "case_id": "mf_dataset_2_372_naca14111_re2_272e6_aoa4p13",
+        "naca_code": "14111",
+        "naca_family": "5-digit",
+        "reynolds": 2271874.884,
+        "aoa_deg": 4.131,
+        "u_inf": 35.21
+      },
+      {
+        "sample_id": "01378",
+        "case_id": "mf_dataset_2_377_naca0013_re2_147e6_aoa0p93",
+        "naca_code": "0013",
+        "naca_family": "4-digit",
+        "reynolds": 2147382.722,
+        "aoa_deg": 0.931,
+        "u_inf": 33.28
+      },
+      {
+        "sample_id": "01380",
+        "case_id": "mf_dataset_2_379_naca3519_re4_923e6_aoa1p60",
+        "naca_code": "3519",
+        "naca_family": "4-digit",
+        "reynolds": 4922754.872,
+        "aoa_deg": 1.596,
+        "u_inf": 76.294
+      },
+      {
+        "sample_id": "01382",
+        "case_id": "mf_dataset_2_381_naca07116_re3_682e6_aoa7p64",
+        "naca_code": "07116",
+        "naca_family": "5-digit",
+        "reynolds": 3681866.921,
+        "aoa_deg": 7.64,
+        "u_inf": 57.062
+      },
+      {
+        "sample_id": "01399",
+        "case_id": "mf_dataset_2_398_naca7013_re5_656e6_aoa6p84",
+        "naca_code": "7013",
+        "naca_family": "4-digit",
+        "reynolds": 5655535.149,
+        "aoa_deg": 6.844,
+        "u_inf": 87.65
+      },
+      {
+        "sample_id": "01413",
+        "case_id": "mf_dataset_2_412_naca34113_re3_967e6_aoam3p34",
+        "naca_code": "34113",
+        "naca_family": "5-digit",
+        "reynolds": 3967344.073,
+        "aoa_deg": -3.337,
+        "u_inf": 61.486
+      },
+      {
+        "sample_id": "01435",
+        "case_id": "mf_dataset_2_434_naca1409_re2_731e6_aoam2p13",
+        "naca_code": "1409",
+        "naca_family": "4-digit",
+        "reynolds": 2730980.958,
+        "aoa_deg": -2.13,
+        "u_inf": 42.325
+      },
+      {
+        "sample_id": "01454",
+        "case_id": "mf_dataset_2_453_naca17114_re5_112e6_aoa8p48",
+        "naca_code": "17114",
+        "naca_family": "5-digit",
+        "reynolds": 5111727.713,
+        "aoa_deg": 8.481,
+        "u_inf": 79.222
+      },
+      {
+        "sample_id": "01463",
+        "case_id": "mf_dataset_2_462_naca6209_re3_698e6_aoam1p89",
+        "naca_code": "6209",
+        "naca_family": "4-digit",
+        "reynolds": 3697996.774,
+        "aoa_deg": -1.892,
+        "u_inf": 57.312
+      },
+      {
+        "sample_id": "01473",
+        "case_id": "mf_dataset_2_472_naca43011_re3_315e6_aoam4p24",
+        "naca_code": "43011",
+        "naca_family": "5-digit",
+        "reynolds": 3315295.769,
+        "aoa_deg": -4.238,
+        "u_inf": 51.381
+      },
+      {
+        "sample_id": "01474",
+        "case_id": "mf_dataset_2_473_naca3505_re5_669e6_aoa2p68",
+        "naca_code": "3505",
+        "naca_family": "4-digit",
+        "reynolds": 5668515.988,
+        "aoa_deg": 2.68,
+        "u_inf": 87.852
+      },
+      {
+        "sample_id": "01517",
+        "case_id": "mf_dataset_2_516_naca35015_re4_335e6_aoam2p45",
+        "naca_code": "35015",
+        "naca_family": "5-digit",
+        "reynolds": 4335398.869,
+        "aoa_deg": -2.452,
+        "u_inf": 67.191
+      },
+      {
+        "sample_id": "01542",
+        "case_id": "mf_dataset_2_541_naca27118_re3_456e6_aoa10p83",
+        "naca_code": "27118",
+        "naca_family": "5-digit",
+        "reynolds": 3456301.436,
+        "aoa_deg": 10.828,
+        "u_inf": 53.566
+      },
+      {
+        "sample_id": "01558",
+        "case_id": "mf_dataset_2_557_naca47112_re4_232e6_aoa8p80",
+        "naca_code": "47112",
+        "naca_family": "5-digit",
+        "reynolds": 4231728.775,
+        "aoa_deg": 8.798,
+        "u_inf": 65.584
+      },
+      {
+        "sample_id": "01563",
+        "case_id": "mf_dataset_2_562_naca0015_re5_316e6_aoa10p27",
+        "naca_code": "0015",
+        "naca_family": "4-digit",
+        "reynolds": 5316128.475,
+        "aoa_deg": 10.267,
+        "u_inf": 82.39
+      },
+      {
+        "sample_id": "01568",
+        "case_id": "mf_dataset_2_567_naca38007_re4_746e6_aoa2p97",
+        "naca_code": "38007",
+        "naca_family": "5-digit",
+        "reynolds": 4746361.176,
+        "aoa_deg": 2.972,
+        "u_inf": 73.56
+      },
+      {
+        "sample_id": "01602",
+        "case_id": "mf_dataset_2_601_naca23009_re4_82e6_aoa1p07",
+        "naca_code": "23009",
+        "naca_family": "5-digit",
+        "reynolds": 4820458.398,
+        "aoa_deg": 1.066,
+        "u_inf": 74.708
+      },
+      {
+        "sample_id": "01673",
+        "case_id": "mf_dataset_2_672_naca27013_re3_174e6_aoa12p68",
+        "naca_code": "27013",
+        "naca_family": "5-digit",
+        "reynolds": 3173682.147,
+        "aoa_deg": 12.677,
+        "u_inf": 49.186
+      },
+      {
+        "sample_id": "01709",
+        "case_id": "mf_dataset_2_708_naca13117_re3_922e6_aoam3p65",
+        "naca_code": "13117",
+        "naca_family": "5-digit",
+        "reynolds": 3921732.407,
+        "aoa_deg": -3.646,
+        "u_inf": 60.78
+      },
+      {
+        "sample_id": "01711",
+        "case_id": "mf_dataset_2_710_naca3306_re3_638e6_aoam3p38",
+        "naca_code": "3306",
+        "naca_family": "4-digit",
+        "reynolds": 3637771.627,
+        "aoa_deg": -3.384,
+        "u_inf": 56.379
+      },
+      {
+        "sample_id": "01733",
+        "case_id": "mf_dataset_2_732_naca26117_re2_194e6_aoam4p51",
+        "naca_code": "26117",
+        "naca_family": "5-digit",
+        "reynolds": 2194242.331,
+        "aoa_deg": -4.513,
+        "u_inf": 34.007
+      },
+      {
+        "sample_id": "01750",
+        "case_id": "mf_dataset_2_749_naca47111_re4_609e6_aoa7p52",
+        "naca_code": "47111",
+        "naca_family": "5-digit",
+        "reynolds": 4609153.849,
+        "aoa_deg": 7.523,
+        "u_inf": 71.433
+      },
+      {
+        "sample_id": "01758",
+        "case_id": "mf_dataset_2_757_naca5010_re5_278e6_aoa11p18",
+        "naca_code": "5010",
+        "naca_family": "4-digit",
+        "reynolds": 5277507.76,
+        "aoa_deg": 11.182,
+        "u_inf": 81.792
+      },
+      {
+        "sample_id": "01762",
+        "case_id": "mf_dataset_2_761_naca1012_re2_08e6_aoa5p99",
+        "naca_code": "1012",
+        "naca_family": "4-digit",
+        "reynolds": 2080118.347,
+        "aoa_deg": 5.992,
+        "u_inf": 32.238
+      },
+      {
+        "sample_id": "01792",
+        "case_id": "mf_dataset_2_791_naca3010_re5_393e6_aoa3p68",
+        "naca_code": "3010",
+        "naca_family": "4-digit",
+        "reynolds": 5392551.08,
+        "aoa_deg": 3.681,
+        "u_inf": 83.575
+      },
+      {
+        "sample_id": "01797",
+        "case_id": "mf_dataset_2_796_naca45019_re2_075e6_aoa0p28",
+        "naca_code": "45019",
+        "naca_family": "5-digit",
+        "reynolds": 2075412.413,
+        "aoa_deg": 0.278,
+        "u_inf": 32.165
+      },
+      {
+        "sample_id": "01809",
+        "case_id": "mf_dataset_2_808_naca5309_re3_722e6_aoa8p19",
+        "naca_code": "5309",
+        "naca_family": "4-digit",
+        "reynolds": 3721569.497,
+        "aoa_deg": 8.185,
+        "u_inf": 57.677
+      },
+      {
+        "sample_id": "01811",
+        "case_id": "mf_dataset_2_810_naca2308_re2_807e6_aoa10p14",
+        "naca_code": "2308",
+        "naca_family": "4-digit",
+        "reynolds": 2806624.025,
+        "aoa_deg": 10.145,
+        "u_inf": 43.497
+      },
+      {
+        "sample_id": "01816",
+        "case_id": "mf_dataset_2_815_naca7307_re4_354e6_aoa8p47",
+        "naca_code": "7307",
+        "naca_family": "4-digit",
+        "reynolds": 4353626.821,
+        "aoa_deg": 8.469,
+        "u_inf": 67.473
+      },
+      {
+        "sample_id": "01821",
+        "case_id": "mf_dataset_2_820_naca24008_re4_406e6_aoa9p80",
+        "naca_code": "24008",
+        "naca_family": "5-digit",
+        "reynolds": 4406478.342,
+        "aoa_deg": 9.801,
+        "u_inf": 68.292
+      },
+      {
+        "sample_id": "01865",
+        "case_id": "mf_dataset_2_864_naca23108_re5_5e6_aoa8p89",
+        "naca_code": "23108",
+        "naca_family": "5-digit",
+        "reynolds": 5500189.75,
+        "aoa_deg": 8.888,
+        "u_inf": 85.243
+      },
+      {
+        "sample_id": "01981",
+        "case_id": "mf_dataset_2_980_naca37117_re5_335e6_aoam0p69",
+        "naca_code": "37117",
+        "naca_family": "5-digit",
+        "reynolds": 5334960.947,
+        "aoa_deg": -0.687,
+        "u_inf": 82.682
+      }
+    ],
+    "val": [
+      {
+        "sample_id": "00076",
+        "case_id": "mf_dataset075_naca0212_re5_208e6_aoam1p68",
+        "naca_code": "0212",
+        "naca_family": "4-digit",
+        "reynolds": 5208103.521,
+        "aoa_deg": -1.679,
+        "u_inf": 80.716
+      },
+      {
+        "sample_id": "00128",
+        "case_id": "mf_dataset127_naca45008_re4_407e6_aoa7p73",
+        "naca_code": "45008",
+        "naca_family": "5-digit",
+        "reynolds": 4407099.023,
+        "aoa_deg": 7.733,
+        "u_inf": 68.302
+      },
+      {
+        "sample_id": "00246",
+        "case_id": "mf_dataset245_naca0410_re2_479e6_aoa2p54",
+        "naca_code": "0410",
+        "naca_family": "4-digit",
+        "reynolds": 2478934.354,
+        "aoa_deg": 2.535,
+        "u_inf": 38.419
+      },
+      {
+        "sample_id": "00488",
+        "case_id": "mf_dataset487_naca1609_re3_728e6_aoa0p41",
+        "naca_code": "1609",
+        "naca_family": "4-digit",
+        "reynolds": 3728372.159,
+        "aoa_deg": 0.413,
+        "u_inf": 57.783
+      },
+      {
+        "sample_id": "00608",
+        "case_id": "mf_dataset607_naca5407_re4_743e6_aoam4p47",
+        "naca_code": "5407",
+        "naca_family": "4-digit",
+        "reynolds": 4742973.382,
+        "aoa_deg": -4.469,
+        "u_inf": 73.507
+      },
+      {
+        "sample_id": "00802",
+        "case_id": "mf_dataset801_naca3707_re3_335e6_aoam1p23",
+        "naca_code": "3707",
+        "naca_family": "4-digit",
+        "reynolds": 3334551.033,
+        "aoa_deg": -1.231,
+        "u_inf": 51.679
+      },
+      {
+        "sample_id": "00831",
+        "case_id": "mf_dataset830_naca25106_re3_013e6_aoam4p08",
+        "naca_code": "25106",
+        "naca_family": "5-digit",
+        "reynolds": 3013021.898,
+        "aoa_deg": -4.081,
+        "u_inf": 46.696
+      },
+      {
+        "sample_id": "00900",
+        "case_id": "mf_dataset899_naca17110_re4_145e6_aoa4p45",
+        "naca_code": "17110",
+        "naca_family": "5-digit",
+        "reynolds": 4144801.652,
+        "aoa_deg": 4.451,
+        "u_inf": 64.237
+      },
+      {
+        "sample_id": "01004",
+        "case_id": "mf_dataset_2_003_naca14009_re5_019e6_aoam2p13",
+        "naca_code": "14009",
+        "naca_family": "5-digit",
+        "reynolds": 5018974.472,
+        "aoa_deg": -2.128,
+        "u_inf": 77.785
+      },
+      {
+        "sample_id": "01071",
+        "case_id": "mf_dataset_2_070_naca17011_re5_023e6_aoa5p48",
+        "naca_code": "17011",
+        "naca_family": "5-digit",
+        "reynolds": 5023248.962,
+        "aoa_deg": 5.478,
+        "u_inf": 77.851
+      },
+      {
+        "sample_id": "01278",
+        "case_id": "mf_dataset_2_277_naca04016_re3_2e6_aoa11p96",
+        "naca_code": "04016",
+        "naca_family": "5-digit",
+        "reynolds": 3199565.39,
+        "aoa_deg": 11.955,
+        "u_inf": 49.587
+      },
+      {
+        "sample_id": "01334",
+        "case_id": "mf_dataset_2_333_naca4020_re3_735e6_aoa7p86",
+        "naca_code": "4020",
+        "naca_family": "4-digit",
+        "reynolds": 3735444.683,
+        "aoa_deg": 7.858,
+        "u_inf": 57.892
+      },
+      {
+        "sample_id": "01433",
+        "case_id": "mf_dataset_2_432_naca2620_re2_351e6_aoa8p11",
+        "naca_code": "2620",
+        "naca_family": "4-digit",
+        "reynolds": 2350675.217,
+        "aoa_deg": 8.112,
+        "u_inf": 36.431
+      },
+      {
+        "sample_id": "01547",
+        "case_id": "mf_dataset_2_546_naca15113_re5_375e6_aoa10p23",
+        "naca_code": "15113",
+        "naca_family": "5-digit",
+        "reynolds": 5374811.524,
+        "aoa_deg": 10.23,
+        "u_inf": 83.3
+      },
+      {
+        "sample_id": "01757",
+        "case_id": "mf_dataset_2_756_naca38114_re5_802e6_aoa4p64",
+        "naca_code": "38114",
+        "naca_family": "5-digit",
+        "reynolds": 5802204.427,
+        "aoa_deg": 4.642,
+        "u_inf": 89.923
+      },
+      {
+        "sample_id": "01977",
+        "case_id": "mf_dataset_2_976_naca5607_re2_4e6_aoa11p27",
+        "naca_code": "5607",
+        "naca_family": "4-digit",
+        "reynolds": 2399506.201,
+        "aoa_deg": 11.269,
+        "u_inf": 37.188
+      }
+    ],
+    "test": [
+      {
+        "sample_id": "00111",
+        "case_id": "mf_dataset110_naca2414_re5_572e6_aoa5p63",
+        "naca_code": "2414",
+        "naca_family": "4-digit",
+        "reynolds": 5572484.485,
+        "aoa_deg": 5.628,
+        "u_inf": 86.363
+      },
+      {
+        "sample_id": "00186",
+        "case_id": "mf_dataset185_naca4412_re4_263e6_aoa4p51",
+        "naca_code": "4412",
+        "naca_family": "4-digit",
+        "reynolds": 4263087.602,
+        "aoa_deg": 4.511,
+        "u_inf": 66.07
+      },
+      {
+        "sample_id": "00247",
+        "case_id": "mf_dataset246_naca2609_re5_352e6_aoam1p85",
+        "naca_code": "2609",
+        "naca_family": "4-digit",
+        "reynolds": 5351920.875,
+        "aoa_deg": -1.85,
+        "u_inf": 82.945
+      },
+      {
+        "sample_id": "00273",
+        "case_id": "mf_dataset272_naca3214_re2_468e6_aoa7p37",
+        "naca_code": "3214",
+        "naca_family": "4-digit",
+        "reynolds": 2468414.264,
+        "aoa_deg": 7.374,
+        "u_inf": 38.256
+      },
+      {
+        "sample_id": "00347",
+        "case_id": "mf_dataset346_naca15015_re3_93e6_aoa6p04",
+        "naca_code": "15015",
+        "naca_family": "5-digit",
+        "reynolds": 3930290.034,
+        "aoa_deg": 6.043,
+        "u_inf": 60.912
+      },
+      {
+        "sample_id": "00360",
+        "case_id": "mf_dataset359_naca3318_re3_74e6_aoa4p29",
+        "naca_code": "3318",
+        "naca_family": "4-digit",
+        "reynolds": 3740388.24,
+        "aoa_deg": 4.294,
+        "u_inf": 57.969
+      },
+      {
+        "sample_id": "00395",
+        "case_id": "mf_dataset394_naca34020_re5_35e6_aoa4p19",
+        "naca_code": "34020",
+        "naca_family": "5-digit",
+        "reynolds": 5349529.449,
+        "aoa_deg": 4.194,
+        "u_inf": 82.908
+      },
+      {
+        "sample_id": "00605",
+        "case_id": "mf_dataset604_naca5307_re5_204e6_aoa4p63",
+        "naca_code": "5307",
+        "naca_family": "4-digit",
+        "reynolds": 5203536.704,
+        "aoa_deg": 4.635,
+        "u_inf": 80.645
+      },
+      {
+        "sample_id": "00624",
+        "case_id": "mf_dataset623_naca3712_re3_55e6_aoam1p04",
+        "naca_code": "3712",
+        "naca_family": "4-digit",
+        "reynolds": 3549913.516,
+        "aoa_deg": -1.044,
+        "u_inf": 55.017
+      },
+      {
+        "sample_id": "00664",
+        "case_id": "mf_dataset663_naca0218_re4_61e6_aoa7p96",
+        "naca_code": "0218",
+        "naca_family": "4-digit",
+        "reynolds": 4609732.226,
+        "aoa_deg": 7.964,
+        "u_inf": 71.442
+      },
+      {
+        "sample_id": "00729",
+        "case_id": "mf_dataset728_naca46013_re5_178e6_aoam1p99",
+        "naca_code": "46013",
+        "naca_family": "5-digit",
+        "reynolds": 5177828.122,
+        "aoa_deg": -1.988,
+        "u_inf": 80.247
+      },
+      {
+        "sample_id": "00864",
+        "case_id": "mf_dataset863_naca07118_re4_068e6_aoa0p26",
+        "naca_code": "07118",
+        "naca_family": "5-digit",
+        "reynolds": 4068077.947,
+        "aoa_deg": 0.257,
+        "u_inf": 63.048
+      },
+      {
+        "sample_id": "00904",
+        "case_id": "mf_dataset903_naca34010_re3_179e6_aoa12p86",
+        "naca_code": "34010",
+        "naca_family": "5-digit",
+        "reynolds": 3179095.798,
+        "aoa_deg": 12.861,
+        "u_inf": 49.27
+      },
+      {
+        "sample_id": "00960",
+        "case_id": "mf_dataset959_naca4219_re4_94e6_aoa10p50",
+        "naca_code": "4219",
+        "naca_family": "4-digit",
+        "reynolds": 4939572.649,
+        "aoa_deg": 10.498,
+        "u_inf": 76.554
+      },
+      {
+        "sample_id": "00961",
+        "case_id": "mf_dataset960_naca7416_re5_329e6_aoam4p61",
+        "naca_code": "7416",
+        "naca_family": "4-digit",
+        "reynolds": 5329039.206,
+        "aoa_deg": -4.605,
+        "u_inf": 82.59
+      },
+      {
+        "sample_id": "00968",
+        "case_id": "mf_dataset967_naca1306_re3_125e6_aoam3p94",
+        "naca_code": "1306",
+        "naca_family": "4-digit",
+        "reynolds": 3124935.135,
+        "aoa_deg": -3.944,
+        "u_inf": 48.431
+      },
+      {
+        "sample_id": "01001",
+        "case_id": "mf_dataset_2_000_naca3414_re5_992e6_aoa2p26",
+        "naca_code": "3414",
+        "naca_family": "4-digit",
+        "reynolds": 5991526.977,
+        "aoa_deg": 2.261,
+        "u_inf": 92.858
+      },
+      {
+        "sample_id": "01023",
+        "case_id": "mf_dataset_2_022_naca37014_re2_698e6_aoam3p00",
+        "naca_code": "37014",
+        "naca_family": "5-digit",
+        "reynolds": 2697724.3,
+        "aoa_deg": -3.0,
+        "u_inf": 41.81
+      },
+      {
+        "sample_id": "01037",
+        "case_id": "mf_dataset_2_036_naca25109_re3_507e6_aoa2p70",
+        "naca_code": "25109",
+        "naca_family": "5-digit",
+        "reynolds": 3507062.52,
+        "aoa_deg": 2.697,
+        "u_inf": 54.353
+      },
+      {
+        "sample_id": "01048",
+        "case_id": "mf_dataset_2_047_naca26015_re4_78e6_aoa9p05",
+        "naca_code": "26015",
+        "naca_family": "5-digit",
+        "reynolds": 4780376.794,
+        "aoa_deg": 9.054,
+        "u_inf": 74.087
+      },
+      {
+        "sample_id": "01118",
+        "case_id": "mf_dataset_2_117_naca35110_re5_799e6_aoa13p49",
+        "naca_code": "35110",
+        "naca_family": "5-digit",
+        "reynolds": 5798523.653,
+        "aoa_deg": 13.494,
+        "u_inf": 89.866
+      },
+      {
+        "sample_id": "01253",
+        "case_id": "mf_dataset_2_252_naca18118_re2_265e6_aoam1p12",
+        "naca_code": "18118",
+        "naca_family": "5-digit",
+        "reynolds": 2264936.853,
+        "aoa_deg": -1.119,
+        "u_inf": 35.102
+      },
+      {
+        "sample_id": "01273",
+        "case_id": "mf_dataset_2_272_naca3310_re2_7e6_aoam2p13",
+        "naca_code": "3310",
+        "naca_family": "4-digit",
+        "reynolds": 2699569.317,
+        "aoa_deg": -2.133,
+        "u_inf": 41.838
+      },
+      {
+        "sample_id": "01337",
+        "case_id": "mf_dataset_2_336_naca44117_re5_211e6_aoam3p95",
+        "naca_code": "44117",
+        "naca_family": "5-digit",
+        "reynolds": 5210536.515,
+        "aoa_deg": -3.947,
+        "u_inf": 80.754
+      },
+      {
+        "sample_id": "01414",
+        "case_id": "mf_dataset_2_413_naca2013_re2_331e6_aoa0p42",
+        "naca_code": "2013",
+        "naca_family": "4-digit",
+        "reynolds": 2330979.427,
+        "aoa_deg": 0.419,
+        "u_inf": 36.126
+      },
+      {
+        "sample_id": "01422",
+        "case_id": "mf_dataset_2_421_naca3017_re2_928e6_aoa4p08",
+        "naca_code": "3017",
+        "naca_family": "4-digit",
+        "reynolds": 2927966.199,
+        "aoa_deg": 4.077,
+        "u_inf": 45.378
+      },
+      {
+        "sample_id": "01539",
+        "case_id": "mf_dataset_2_538_naca48109_re5_908e6_aoa7p77",
+        "naca_code": "48109",
+        "naca_family": "5-digit",
+        "reynolds": 5907729.132,
+        "aoa_deg": 7.767,
+        "u_inf": 91.559
+      },
+      {
+        "sample_id": "01541",
+        "case_id": "mf_dataset_2_540_naca6213_re2_997e6_aoa12p68",
+        "naca_code": "6213",
+        "naca_family": "4-digit",
+        "reynolds": 2996781.166,
+        "aoa_deg": 12.684,
+        "u_inf": 46.445
+      },
+      {
+        "sample_id": "01590",
+        "case_id": "mf_dataset_2_589_naca26009_re3_659e6_aoa6p84",
+        "naca_code": "26009",
+        "naca_family": "5-digit",
+        "reynolds": 3658904.711,
+        "aoa_deg": 6.843,
+        "u_inf": 56.706
+      },
+      {
+        "sample_id": "01648",
+        "case_id": "mf_dataset_2_647_naca6007_re4_351e6_aoa6p38",
+        "naca_code": "6007",
+        "naca_family": "4-digit",
+        "reynolds": 4350825.653,
+        "aoa_deg": 6.377,
+        "u_inf": 67.43
+      },
+      {
+        "sample_id": "01651",
+        "case_id": "mf_dataset_2_650_naca4415_re5_872e6_aoa5p54",
+        "naca_code": "4415",
+        "naca_family": "4-digit",
+        "reynolds": 5871684.789,
+        "aoa_deg": 5.536,
+        "u_inf": 91.0
+      },
+      {
+        "sample_id": "01678",
+        "case_id": "mf_dataset_2_677_naca15118_re4_551e6_aoa12p26",
+        "naca_code": "15118",
+        "naca_family": "5-digit",
+        "reynolds": 4550644.264,
+        "aoa_deg": 12.255,
+        "u_inf": 70.527
+      },
+      {
+        "sample_id": "01695",
+        "case_id": "mf_dataset_2_694_naca17115_re3_477e6_aoam1p88",
+        "naca_code": "17115",
+        "naca_family": "5-digit",
+        "reynolds": 3477121.023,
+        "aoa_deg": -1.883,
+        "u_inf": 53.889
+      },
+      {
+        "sample_id": "01718",
+        "case_id": "mf_dataset_2_717_naca04111_re4_294e6_aoam3p87",
+        "naca_code": "04111",
+        "naca_family": "5-digit",
+        "reynolds": 4293698.053,
+        "aoa_deg": -3.874,
+        "u_inf": 66.544
+      },
+      {
+        "sample_id": "01728",
+        "case_id": "mf_dataset_2_727_naca24109_re2_99e6_aoa3p27",
+        "naca_code": "24109",
+        "naca_family": "5-digit",
+        "reynolds": 2989891.212,
+        "aoa_deg": 3.27,
+        "u_inf": 46.338
+      },
+      {
+        "sample_id": "01759",
+        "case_id": "mf_dataset_2_758_naca7505_re4_26e6_aoam0p86",
+        "naca_code": "7505",
+        "naca_family": "4-digit",
+        "reynolds": 4260295.461,
+        "aoa_deg": -0.862,
+        "u_inf": 66.027
+      },
+      {
+        "sample_id": "01767",
+        "case_id": "mf_dataset_2_766_naca47015_re2_25e6_aoa6p54",
+        "naca_code": "47015",
+        "naca_family": "5-digit",
+        "reynolds": 2249580.332,
+        "aoa_deg": 6.537,
+        "u_inf": 34.864
+      },
+      {
+        "sample_id": "01808",
+        "case_id": "mf_dataset_2_807_naca46014_re3_312e6_aoa0p29",
+        "naca_code": "46014",
+        "naca_family": "5-digit",
+        "reynolds": 3311672.999,
+        "aoa_deg": 0.286,
+        "u_inf": 51.325
+      },
+      {
+        "sample_id": "01835",
+        "case_id": "mf_dataset_2_834_naca33115_re5_525e6_aoa2p85",
+        "naca_code": "33115",
+        "naca_family": "5-digit",
+        "reynolds": 5525085.547,
+        "aoa_deg": 2.852,
+        "u_inf": 85.629
+      },
+      {
+        "sample_id": "01975",
+        "case_id": "mf_dataset_2_974_naca17020_re2_429e6_aoa9p97",
+        "naca_code": "17020",
+        "naca_family": "5-digit",
+        "reynolds": 2428758.055,
+        "aoa_deg": 9.967,
+        "u_inf": 37.641
+      }
+    ]
+  },
+  "files": [
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00063/07.h5",
+      "bytes": 3491416,
+      "sha256": "48c9c1ef706c19029cc7bd8a4bf253588ce81fb9586b9f3832157ac230a5e642",
+      "n_nodes": 18130,
+      "n_surface_nodes": 214,
+      "cd_openfoam": 0.007683123,
+      "cl_openfoam": 0.1639532
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00076/00.h5",
+      "bytes": 1486528,
+      "sha256": "7452739e42e8a33cbb9fa16b74d86005c946ac7a5e663148ccfb86fcde2482d1",
+      "n_nodes": 7668,
+      "n_surface_nodes": 132,
+      "cd_openfoam": 0.008387465,
+      "cl_openfoam": -0.189503
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00076/07.h5",
+      "bytes": 3490344,
+      "sha256": "2884e3048e364cc2e32b4f9538ef4e928823d0e062d2ddcefb7e56c88b2cf3d1",
+      "n_nodes": 18125,
+      "n_surface_nodes": 214,
+      "cd_openfoam": 0.008208227,
+      "cl_openfoam": -0.1852843
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00076/09.h5",
+      "bytes": 10058392,
+      "sha256": "5417cafed19df29f4d1bdac2a0e37f5d4cde3fc598f82fd556eea4f987c0bb55",
+      "n_nodes": 52351,
+      "n_surface_nodes": 412,
+      "cd_openfoam": 0.008229586,
+      "cl_openfoam": -0.1842018
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00111/00.h5",
+      "bytes": 1417136,
+      "sha256": "a82df68ab6cde60f987ff3c40b58abfd1815939235da95cca929b0302bade8af",
+      "n_nodes": 7311,
+      "n_surface_nodes": 122,
+      "cd_openfoam": 0.01056399,
+      "cl_openfoam": 0.8208275
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00111/07.h5",
+      "bytes": 3342464,
+      "sha256": "a97f1abf6c753872b0e67e4e04001934ba132bd5ccab301445ece53346f5c38e",
+      "n_nodes": 17353,
+      "n_surface_nodes": 202,
+      "cd_openfoam": 0.01015505,
+      "cl_openfoam": 0.8189304
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00111/09.h5",
+      "bytes": 9689424,
+      "sha256": "9ec5bd04243676390569543e10c669f4b416df7a5ef7e3cc53e7ea4291e07437",
+      "n_nodes": 50429,
+      "n_surface_nodes": 391,
+      "cd_openfoam": 0.01019588,
+      "cl_openfoam": 0.8175896
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00116/07.h5",
+      "bytes": 3010560,
+      "sha256": "43ad063a78ceb642f2605c33fd860fb2bba30aa1c2ee6ebb8af9febe9afedae3",
+      "n_nodes": 15621,
+      "n_surface_nodes": 173,
+      "cd_openfoam": 0.01052558,
+      "cl_openfoam": 0.9215171
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00121/07.h5",
+      "bytes": 4051472,
+      "sha256": "3ba2f73f4968f2ebda9eda49023e60bdcd860a51d7e162d5f90a463cf596e669",
+      "n_nodes": 21042,
+      "n_surface_nodes": 260,
+      "cd_openfoam": 0.008325436,
+      "cl_openfoam": 0.5492068
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00128/00.h5",
+      "bytes": 1533168,
+      "sha256": "6382b8cc909ee024247bde9cc699ae0f69007c7babd64eea3844fd45ac0073d4",
+      "n_nodes": 7912,
+      "n_surface_nodes": 136,
+      "cd_openfoam": 0.01267713,
+      "cl_openfoam": 1.166915
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00128/07.h5",
+      "bytes": 3733184,
+      "sha256": "77d05a03c57c96ee3504f4ef58834e66e88f0f1cee1273255993e4ea18f26832",
+      "n_nodes": 19392,
+      "n_surface_nodes": 234,
+      "cd_openfoam": 0.01152569,
+      "cl_openfoam": 1.1699
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00128/09.h5",
+      "bytes": 10500712,
+      "sha256": "f8554ac3bed3e6105a35b41ec7e6c5a70e646c0a2e6e7980013a3e4c7149c510",
+      "n_nodes": 54656,
+      "n_surface_nodes": 435,
+      "cd_openfoam": 0.01152634,
+      "cl_openfoam": 1.169505
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00130/07.h5",
+      "bytes": 3489880,
+      "sha256": "a4d09b19e1a19ad1ac9c0fcbdd6bf428299f0515f84ebd11f200e6e924bd58f3",
+      "n_nodes": 18122,
+      "n_surface_nodes": 214,
+      "cd_openfoam": 0.01235511,
+      "cl_openfoam": 0.9651731
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00137/07.h5",
+      "bytes": 3424464,
+      "sha256": "cbe290eaa0724790124d90a68fc8bd6f1420799abb800de05fd1d82ba978863b",
+      "n_nodes": 17781,
+      "n_surface_nodes": 207,
+      "cd_openfoam": 0.0180078,
+      "cl_openfoam": 1.430772
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00148/07.h5",
+      "bytes": 3291288,
+      "sha256": "beba14dabac23af5c2aec453416aa7493baa37060c9d660b6c7ab35fa8dae81b",
+      "n_nodes": 17086,
+      "n_surface_nodes": 196,
+      "cd_openfoam": 0.009031829,
+      "cl_openfoam": 0.07375309
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00164/07.h5",
+      "bytes": 3291480,
+      "sha256": "53bb2ba4c2c21399a5283ba7549a647c14eec8823427dcacff80304fae701b60",
+      "n_nodes": 17087,
+      "n_surface_nodes": 196,
+      "cd_openfoam": 0.01080393,
+      "cl_openfoam": -0.2653422
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00168/07.h5",
+      "bytes": 3658392,
+      "sha256": "519afb10b2e9b9a61d3b612b0b2cafb0ae217cc2cd4fa92ab8ea29af1d53681b",
+      "n_nodes": 19002,
+      "n_surface_nodes": 228,
+      "cd_openfoam": 0.009252686,
+      "cl_openfoam": 0.09820841
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00169/07.h5",
+      "bytes": 4050896,
+      "sha256": "a57981b06c1ad4b189a644656b036da89a427ff5a6d73254cf36f340a4579569",
+      "n_nodes": 21039,
+      "n_surface_nodes": 260,
+      "cd_openfoam": 0.008617975,
+      "cl_openfoam": 0.4513721
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00186/00.h5",
+      "bytes": 1334704,
+      "sha256": "40f14bb9b6a5229cb112e878edc7cfcf8a2d7e0ef1cc8e4f1cbddad88313bdff",
+      "n_nodes": 6886,
+      "n_surface_nodes": 112,
+      "cd_openfoam": 0.01100707,
+      "cl_openfoam": 0.9214728
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00186/07.h5",
+      "bytes": 3267528,
+      "sha256": "e927e4a3f014feda0bb66b8170c5f1d0d98d860529d6c6f6438111fd0c8ba51b",
+      "n_nodes": 16962,
+      "n_surface_nodes": 194,
+      "cd_openfoam": 0.01065781,
+      "cl_openfoam": 0.9171669
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00186/09.h5",
+      "bytes": 9515736,
+      "sha256": "a69ba08563a575e803f9b41b4897f7519f6b8a11fdb4ac195f20707168f4ff75",
+      "n_nodes": 49524,
+      "n_surface_nodes": 382,
+      "cd_openfoam": 0.01058559,
+      "cl_openfoam": 0.9162954
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00212/07.h5",
+      "bytes": 3490840,
+      "sha256": "bfae9ff42e2ed8cf0f3776d7d4326ec448edc1514e053b899c5a79ff313a874e",
+      "n_nodes": 18127,
+      "n_surface_nodes": 214,
+      "cd_openfoam": 0.008939327,
+      "cl_openfoam": 0.7445236
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00227/07.h5",
+      "bytes": 3341888,
+      "sha256": "e6485d6a5c2f2904a86dca8c4e0bdc0de85e2cdae7aa4ee1ba1cb6fb5ebb0938",
+      "n_nodes": 17350,
+      "n_surface_nodes": 202,
+      "cd_openfoam": 0.01385941,
+      "cl_openfoam": 1.285192
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00228/07.h5",
+      "bytes": 3490072,
+      "sha256": "4d1cb86ca9272af1f8d6644295d1f1bc47d4ff5f9fdedf5d31d2b14dd97a5803",
+      "n_nodes": 18123,
+      "n_surface_nodes": 214,
+      "cd_openfoam": 0.00913795,
+      "cl_openfoam": 0.6075601
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00235/07.h5",
+      "bytes": 4027352,
+      "sha256": "b205033bd3992d31925157de07cacc096357c4cc785f8e824c847eb015c9afc8",
+      "n_nodes": 20916,
+      "n_surface_nodes": 258,
+      "cd_openfoam": 0.009716701,
+      "cl_openfoam": 0.7524176
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00246/00.h5",
+      "bytes": 1486912,
+      "sha256": "77a66353c484696a3cbb4926d2fd8ccccfab518e4a96543ed29c59a088d16b99",
+      "n_nodes": 7670,
+      "n_surface_nodes": 132,
+      "cd_openfoam": 0.009081127,
+      "cl_openfoam": 0.2813537
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00246/07.h5",
+      "bytes": 3490648,
+      "sha256": "09e2ffb01ef967d0ddccf391e943231c15907e4f855482e50b7eec69b99e71f2",
+      "n_nodes": 18126,
+      "n_surface_nodes": 214,
+      "cd_openfoam": 0.008969272,
+      "cl_openfoam": 0.2777019
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00246/09.h5",
+      "bytes": 10095008,
+      "sha256": "6fbd56240d8699612ac64732d56ec6a836d7eca44d5419e2fb8724622fe44b38",
+      "n_nodes": 52542,
+      "n_surface_nodes": 412,
+      "cd_openfoam": 0.009055597,
+      "cl_openfoam": 0.2770688
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00247/00.h5",
+      "bytes": 1301448,
+      "sha256": "96207086edc7cf831f1a1117e3aff8ad9d4201d8dfe22d4a535806931f885d7a",
+      "n_nodes": 6712,
+      "n_surface_nodes": 108,
+      "cd_openfoam": 0.007810231,
+      "cl_openfoam": 0.06237062
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00247/07.h5",
+      "bytes": 3219432,
+      "sha256": "cc6b8b7244063c661841c3261f888ffe853b7f236eed09fff43d0b8b54c5135f",
+      "n_nodes": 16711,
+      "n_surface_nodes": 190,
+      "cd_openfoam": 0.007675432,
+      "cl_openfoam": 0.0622874
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00247/09.h5",
+      "bytes": 9342256,
+      "sha256": "c737138d8cac43a4ef12f21f5dfef407d81399af905055727848420d0a94984c",
+      "n_nodes": 48620,
+      "n_surface_nodes": 371,
+      "cd_openfoam": 0.007661742,
+      "cl_openfoam": 0.06217797
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00267/07.h5",
+      "bytes": 3559512,
+      "sha256": "f9447150e7cf0df45625f6da0c26ce4081e23df44636761d6e79755d3f646930",
+      "n_nodes": 18486,
+      "n_surface_nodes": 220,
+      "cd_openfoam": 0.01152307,
+      "cl_openfoam": -0.1432927
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00273/00.h5",
+      "bytes": 1516512,
+      "sha256": "0857e97a0307c385a3b18bf30f221cc8cba650a76394bc313c303c2166b12769",
+      "n_nodes": 7825,
+      "n_surface_nodes": 134,
+      "cd_openfoam": 0.01416911,
+      "cl_openfoam": 1.049589
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00273/07.h5",
+      "bytes": 3512624,
+      "sha256": "657428f1422391e1d7bdc09548b1a14ba41a17533402e264bf99024616ed32d7",
+      "n_nodes": 18241,
+      "n_surface_nodes": 216,
+      "cd_openfoam": 0.01344964,
+      "cl_openfoam": 1.049265
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00273/09.h5",
+      "bytes": 10074456,
+      "sha256": "957a3bd0af88f9036a7755ed2ac89e7a27f0a58c04267dfaeb68ec1267b74022",
+      "n_nodes": 52435,
+      "n_surface_nodes": 413,
+      "cd_openfoam": 0.01361535,
+      "cl_openfoam": 1.047597
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00300/07.h5",
+      "bytes": 3512816,
+      "sha256": "852f1d99ddcaae590193731ad08bffdad94248fae04667afecc5f0734f70246c",
+      "n_nodes": 18242,
+      "n_surface_nodes": 216,
+      "cd_openfoam": 0.01342568,
+      "cl_openfoam": 0.9799116
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00305/07.h5",
+      "bytes": 3611120,
+      "sha256": "e7e362d86c45166cc6711ee8f9111872d2f1b412732ba77eab2a23eb53e7d1b7",
+      "n_nodes": 18755,
+      "n_surface_nodes": 224,
+      "cd_openfoam": 0.00873157,
+      "cl_openfoam": 0.5136384
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00346/07.h5",
+      "bytes": 3243576,
+      "sha256": "c6ce93726aae0ff7d341977d2721adb0a0bd6274feee97684c1439e50a119308",
+      "n_nodes": 16837,
+      "n_surface_nodes": 192,
+      "cd_openfoam": 0.008643139,
+      "cl_openfoam": 0.4692217
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00347/00.h5",
+      "bytes": 1495088,
+      "sha256": "8ebfd1495412cc812203b9c8f0ce21519193fa443c27a2cecbb348214bed6b26",
+      "n_nodes": 7713,
+      "n_surface_nodes": 133,
+      "cd_openfoam": 0.01088466,
+      "cl_openfoam": 0.7256397
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00347/07.h5",
+      "bytes": 3535552,
+      "sha256": "9ec4440e23743aa4f1ee1a845e3a129e7784c484743d7927d1a2274b8190666e",
+      "n_nodes": 18361,
+      "n_surface_nodes": 216,
+      "cd_openfoam": 0.01070722,
+      "cl_openfoam": 0.7233957
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00347/09.h5",
+      "bytes": 10095184,
+      "sha256": "3c3a1970732ade0d5c04b2ab5b105195e3216eb89853d22e58045d95a07b00d5",
+      "n_nodes": 52543,
+      "n_surface_nodes": 414,
+      "cd_openfoam": 0.01084619,
+      "cl_openfoam": 0.7221382
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00360/00.h5",
+      "bytes": 1507704,
+      "sha256": "bfa58c35024efce8629abd3c900bdee6a41d814689aab39a027db27395a24198",
+      "n_nodes": 7779,
+      "n_surface_nodes": 133,
+      "cd_openfoam": 0.01201436,
+      "cl_openfoam": 0.7305238
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00360/07.h5",
+      "bytes": 3499728,
+      "sha256": "e4a596670145535dc34e25c672f08fbb31cee3bf43fcfe2c22914ba42bf7819f",
+      "n_nodes": 18174,
+      "n_surface_nodes": 215,
+      "cd_openfoam": 0.01175156,
+      "cl_openfoam": 0.7204259
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00360/09.h5",
+      "bytes": 9977344,
+      "sha256": "dcb213336fff9bf3b328fbd3fd26df56493e80f592d1851c5a2cf5f083f1254e",
+      "n_nodes": 51929,
+      "n_surface_nodes": 408,
+      "cd_openfoam": 0.01175217,
+      "cl_openfoam": 0.7187934
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00395/00.h5",
+      "bytes": 1517808,
+      "sha256": "d8f590d1462ed512ef67dba16b030092a9f278bec9d066fd6b5121fc6e8451d9",
+      "n_nodes": 7832,
+      "n_surface_nodes": 136,
+      "cd_openfoam": 0.01171298,
+      "cl_openfoam": 0.6376797
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00395/07.h5",
+      "bytes": 3559512,
+      "sha256": "dc9dfeac58058302082230b86cb221b378b2ab8b1eb541db1e08a40ff8f0d955",
+      "n_nodes": 18486,
+      "n_surface_nodes": 220,
+      "cd_openfoam": 0.0112576,
+      "cl_openfoam": 0.6319374
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00395/09.h5",
+      "bytes": 10437952,
+      "sha256": "e257071ff823f3c8f3c45274af98c6b76caf3138debae2b556d119a2391e7551",
+      "n_nodes": 54329,
+      "n_surface_nodes": 432,
+      "cd_openfoam": 0.01130174,
+      "cl_openfoam": 0.6319507
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00402/07.h5",
+      "bytes": 3780128,
+      "sha256": "44ac3266a097b10c7520b24661d0861dc75614540f426c6d114bc918bf871f11",
+      "n_nodes": 19637,
+      "n_surface_nodes": 238,
+      "cd_openfoam": 0.01436693,
+      "cl_openfoam": 1.011814
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00413/07.h5",
+      "bytes": 3917736,
+      "sha256": "75fdba4abbbaa499c089e4586c20ea216ec639d1c2f91ac0fba1d65d00a3477b",
+      "n_nodes": 20345,
+      "n_surface_nodes": 249,
+      "cd_openfoam": 0.007749231,
+      "cl_openfoam": -0.15091
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00414/07.h5",
+      "bytes": 3523096,
+      "sha256": "ee810eadd1b68b1c08dd72706e0c0d4c19c9857a487fb3db43eabbd704e60076",
+      "n_nodes": 18296,
+      "n_surface_nodes": 215,
+      "cd_openfoam": 0.009036682,
+      "cl_openfoam": -0.1416102
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00416/07.h5",
+      "bytes": 3535416,
+      "sha256": "3d6ac7c3c98f52eef40a6a3996211ffe8e52f715f08706bd703c68d92ba0524e",
+      "n_nodes": 18360,
+      "n_surface_nodes": 216,
+      "cd_openfoam": 0.01125074,
+      "cl_openfoam": 1.148221
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00418/07.h5",
+      "bytes": 3399936,
+      "sha256": "978623f587584975a33e8324f3064f1c03bee82a2d30aab12a4d7c2aa128ca9a",
+      "n_nodes": 17653,
+      "n_surface_nodes": 205,
+      "cd_openfoam": 0.02409403,
+      "cl_openfoam": 1.652673
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00428/07.h5",
+      "bytes": 3490456,
+      "sha256": "6df49bb620ebd75fd93e6a600042f0c1b57536922c751d571d69e0aca89b31fc",
+      "n_nodes": 18125,
+      "n_surface_nodes": 214,
+      "cd_openfoam": 0.007904548,
+      "cl_openfoam": 0.2384148
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00476/07.h5",
+      "bytes": 3477560,
+      "sha256": "5a0c6d95ca1c2832671b01f8886f5577bb3a62288c8d08f7b25778e62fc961ef",
+      "n_nodes": 18058,
+      "n_surface_nodes": 213,
+      "cd_openfoam": 0.01278183,
+      "cl_openfoam": 1.023468
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00477/07.h5",
+      "bytes": 3490344,
+      "sha256": "ed0565b087cef4316aae07b96a04fbaf4f7c6dce8ad5478d233f86f98273b3a0",
+      "n_nodes": 18125,
+      "n_surface_nodes": 214,
+      "cd_openfoam": 0.008880655,
+      "cl_openfoam": -0.3819179
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00480/07.h5",
+      "bytes": 3491224,
+      "sha256": "460f7edcc701db8375d22da2707ee166391919d7ada2f92b74be72e0db27f89a",
+      "n_nodes": 18129,
+      "n_surface_nodes": 214,
+      "cd_openfoam": 0.007379057,
+      "cl_openfoam": -0.2478525
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00488/00.h5",
+      "bytes": 1400616,
+      "sha256": "fece5986a74071d1b0b36d4ffb74f04b55c79061ed8012bde547512cb981d7b8",
+      "n_nodes": 7230,
+      "n_surface_nodes": 120,
+      "cd_openfoam": 0.008338251,
+      "cl_openfoam": 0.1811683
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00488/07.h5",
+      "bytes": 3268928,
+      "sha256": "a3a5958e1774884b9aa8e69c4ef84d36f400cf326e286398bcae15cee45a0cd7",
+      "n_nodes": 16969,
+      "n_surface_nodes": 194,
+      "cd_openfoam": 0.008132686,
+      "cl_openfoam": 0.1785771
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00488/09.h5",
+      "bytes": 9613864,
+      "sha256": "f2addca756f769352fb7537a2b4f80980ec9c38f991f7db0dd1459ecddc8fb18",
+      "n_nodes": 50035,
+      "n_surface_nodes": 387,
+      "cd_openfoam": 0.008105997,
+      "cl_openfoam": 0.1779982
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00499/07.h5",
+      "bytes": 3021088,
+      "sha256": "d75ced28ea818b397ca3a46d2a72bc017a98312fb0538614c66b5fe5201dd2b7",
+      "n_nodes": 15676,
+      "n_surface_nodes": 172,
+      "cd_openfoam": 0.009054152,
+      "cl_openfoam": 0.4943375
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00527/07.h5",
+      "bytes": 3046392,
+      "sha256": "147bb16cee2d674c0555ff219541c25a39e4a2bb8994b043923b418e26d16010",
+      "n_nodes": 15808,
+      "n_surface_nodes": 176,
+      "cd_openfoam": 0.01213334,
+      "cl_openfoam": 1.765484
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00530/07.h5",
+      "bytes": 3489768,
+      "sha256": "06e9815ad672d888a76e663d343d2174da8efa95aa1dfeec6ce562567cadbc1f",
+      "n_nodes": 18122,
+      "n_surface_nodes": 214,
+      "cd_openfoam": 0.009385036,
+      "cl_openfoam": -0.05764219
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00591/07.h5",
+      "bytes": 3388056,
+      "sha256": "d2264137f814a335d2cb010f07498abb884b29f9f5a8dcc181e8ca01c0d560f3",
+      "n_nodes": 17591,
+      "n_surface_nodes": 204,
+      "cd_openfoam": 0.02148221,
+      "cl_openfoam": 1.72091
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00604/07.h5",
+      "bytes": 3488232,
+      "sha256": "3b3f2658885b59bf0b88c540fbd87b8b7137b6a33b2b89cf2f96508840de909f",
+      "n_nodes": 18114,
+      "n_surface_nodes": 214,
+      "cd_openfoam": 0.0157056,
+      "cl_openfoam": 1.115986
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00605/00.h5",
+      "bytes": 1516896,
+      "sha256": "ef1aec8da21df2cc69d02c9a517143e4ab71bf06e6d74436c87a6e318b3cb094",
+      "n_nodes": 7827,
+      "n_surface_nodes": 134,
+      "cd_openfoam": 0.01039236,
+      "cl_openfoam": 1.023212
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00605/07.h5",
+      "bytes": 3536568,
+      "sha256": "f678ed2987299b4d62d80f7bbf14cedaeefb7cc698109a73c014586baa90a3a5",
+      "n_nodes": 18366,
+      "n_surface_nodes": 216,
+      "cd_openfoam": 0.009656019,
+      "cl_openfoam": 1.021207
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00605/09.h5",
+      "bytes": 10230448,
+      "sha256": "527ae57e27efd6481e35626be5d1dfc5d55ac91a571d1ba2a43f3defab8f02ca",
+      "n_nodes": 53248,
+      "n_surface_nodes": 419,
+      "cd_openfoam": 0.009592563,
+      "cl_openfoam": 1.020605
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00608/00.h5",
+      "bytes": 1318048,
+      "sha256": "ddd69fef9c834815f13ca874774fb709a4f8755e9b674198ecf725943c09fda9",
+      "n_nodes": 6799,
+      "n_surface_nodes": 110,
+      "cd_openfoam": 0.008527332,
+      "cl_openfoam": 0.06455342
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00608/07.h5",
+      "bytes": 3243768,
+      "sha256": "abb8559e2719e2884ec18ec124f7b4d2490ac472468fa75d65947bc826a6b536",
+      "n_nodes": 16838,
+      "n_surface_nodes": 192,
+      "cd_openfoam": 0.007882716,
+      "cl_openfoam": 0.06122335
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00608/09.h5",
+      "bytes": 9325160,
+      "sha256": "be599d5f76a2ef8bd1942888c23b9ad7662a35106ba38c8493172f998c494c86",
+      "n_nodes": 48531,
+      "n_surface_nodes": 372,
+      "cd_openfoam": 0.008181101,
+      "cl_openfoam": 0.06053257
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00621/07.h5",
+      "bytes": 3621848,
+      "sha256": "30e501db4766757a66df5ac1960af6016f087ce5f0f6e322c879276ce8454863",
+      "n_nodes": 18811,
+      "n_surface_nodes": 225,
+      "cd_openfoam": 0.01421541,
+      "cl_openfoam": 1.274318
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00624/00.h5",
+      "bytes": 1285120,
+      "sha256": "11c8508b8019c393baa29d54ebf32d1cb1555336e5becabc2ec3ae439b6324f7",
+      "n_nodes": 6627,
+      "n_surface_nodes": 106,
+      "cd_openfoam": 0.009488758,
+      "cl_openfoam": 0.3171581
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00624/07.h5",
+      "bytes": 3072072,
+      "sha256": "8216c85647c46b40b57c85bcc39d5c27847b1a7583940ecbad80e36a5ba7334a",
+      "n_nodes": 15942,
+      "n_surface_nodes": 178,
+      "cd_openfoam": 0.009252671,
+      "cl_openfoam": 0.3128456
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00624/09.h5",
+      "bytes": 9128208,
+      "sha256": "ea5119a4082c0c4bd4211c9f29ff2e2aca5c94c2445bc048fd8b151d8e46b866",
+      "n_nodes": 47505,
+      "n_surface_nodes": 360,
+      "cd_openfoam": 0.009143711,
+      "cl_openfoam": 0.3115737
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00630/07.h5",
+      "bytes": 2760856,
+      "sha256": "da207c0d77cbad8a0cb68ca396ee75e92b7afe480959f7ab00b8330a5f3edcd9",
+      "n_nodes": 14318,
+      "n_surface_nodes": 151,
+      "cd_openfoam": 0.01087954,
+      "cl_openfoam": 0.9837216
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00651/07.h5",
+      "bytes": 3424792,
+      "sha256": "8b375f9b42e32333d484d428c25cf31909d3bc7d23684d7b0513c25e885afd79",
+      "n_nodes": 17783,
+      "n_surface_nodes": 207,
+      "cd_openfoam": 0.01430272,
+      "cl_openfoam": 1.115985
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00664/00.h5",
+      "bytes": 1515688,
+      "sha256": "0d1e39866581140d6109fa8bd8907e4c18668fa4f61d73fdab9f4eedb530278e",
+      "n_nodes": 7821,
+      "n_surface_nodes": 134,
+      "cd_openfoam": 0.0119024,
+      "cl_openfoam": 0.8144441
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00664/07.h5",
+      "bytes": 3533824,
+      "sha256": "b9689b2748432f6a8bc6c1fa15806d00d4dd59adf36ad55480f0de1827ea521e",
+      "n_nodes": 18352,
+      "n_surface_nodes": 216,
+      "cd_openfoam": 0.01175404,
+      "cl_openfoam": 0.8131179
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00664/09.h5",
+      "bytes": 10129248,
+      "sha256": "0ea49514c449a44e86a2fdeed0de8601b1d4a7ae26f476433dc74ffad945f7ba",
+      "n_nodes": 52721,
+      "n_surface_nodes": 414,
+      "cd_openfoam": 0.01202849,
+      "cl_openfoam": 0.8115431
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00708/07.h5",
+      "bytes": 3490264,
+      "sha256": "ddb1c5d82cbba83fe11b191d37d41deb4d53fc35db2f2f7d431f7624a6f04bd9",
+      "n_nodes": 18124,
+      "n_surface_nodes": 214,
+      "cd_openfoam": 0.00917845,
+      "cl_openfoam": 0.4315473
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00727/07.h5",
+      "bytes": 3022824,
+      "sha256": "1bf471ee2e5b6f48f1c2f5802e2535db3ee6346b7f3f07542e29b5bd931f2673",
+      "n_nodes": 15685,
+      "n_surface_nodes": 174,
+      "cd_openfoam": 0.01095758,
+      "cl_openfoam": 0.8883751
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00729/00.h5",
+      "bytes": 1516320,
+      "sha256": "30aefc349062f7945e8f3d4a26df9cb88ba0cbbe7247a73374f7d25e9260316f",
+      "n_nodes": 7824,
+      "n_surface_nodes": 134,
+      "cd_openfoam": 0.008510455,
+      "cl_openfoam": 0.1573835
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00729/07.h5",
+      "bytes": 3512816,
+      "sha256": "fb456b5a3643b82f6948d1118ca2de37448d6fead83fb1d890a3d8aa763164bf",
+      "n_nodes": 18242,
+      "n_surface_nodes": 216,
+      "cd_openfoam": 0.008473199,
+      "cl_openfoam": 0.1602858
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00729/09.h5",
+      "bytes": 10094416,
+      "sha256": "d8a0ac58a6f2a55c2564b659f824efad5d5bdb65a0664ce6d67c0367463fdbb3",
+      "n_nodes": 52539,
+      "n_surface_nodes": 414,
+      "cd_openfoam": 0.008648529,
+      "cl_openfoam": 0.1613237
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00748/07.h5",
+      "bytes": 3500744,
+      "sha256": "7f5e75023a95a68cf25cc94b42f7526914c12df66f946783ac9bcd7bb526ac60",
+      "n_nodes": 18179,
+      "n_surface_nodes": 215,
+      "cd_openfoam": 0.008434136,
+      "cl_openfoam": 0.06124588
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00755/07.h5",
+      "bytes": 3588320,
+      "sha256": "46e039e03c15a6872eafc0aafcf7c09faf21cbd4968ddec86e19eaaf802267dd",
+      "n_nodes": 18636,
+      "n_surface_nodes": 222,
+      "cd_openfoam": 0.0088162,
+      "cl_openfoam": 0.7234134
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00782/07.h5",
+      "bytes": 3490264,
+      "sha256": "d93e4569b529da0786ed0b785ca6e9db8f64fd364aeff2520e32d844003c233d",
+      "n_nodes": 18124,
+      "n_surface_nodes": 214,
+      "cd_openfoam": 0.009049358,
+      "cl_openfoam": -0.4067662
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00802/00.h5",
+      "bytes": 1194432,
+      "sha256": "6909d25c7acca37e6e0b6b982d3929cd4e24932f71ccc86078253f68052d5d83",
+      "n_nodes": 6153,
+      "n_surface_nodes": 95,
+      "cd_openfoam": 0.008515567,
+      "cl_openfoam": 0.3221928
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00802/07.h5",
+      "bytes": 2997000,
+      "sha256": "ac9c6134b3b669ef46ace636515c4098ee6d64a90cb3478ffc5c277ccfd4208b",
+      "n_nodes": 15550,
+      "n_surface_nodes": 170,
+      "cd_openfoam": 0.008299937,
+      "cl_openfoam": 0.3180353
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00802/09.h5",
+      "bytes": 8741312,
+      "sha256": "db5fd200eb257de822de1eb2a8c90a927254533cfc1ce5aeb35632f54e480e73",
+      "n_nodes": 45489,
+      "n_surface_nodes": 338,
+      "cd_openfoam": 0.008215282,
+      "cl_openfoam": 0.317423
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00831/00.h5",
+      "bytes": 1511608,
+      "sha256": "820a0903e0edabc22bea22bd0febd37489266a73e254605318ceaa1c18992d63",
+      "n_nodes": 7799,
+      "n_surface_nodes": 135,
+      "cd_openfoam": 0.009770441,
+      "cl_openfoam": -0.2764106
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00831/07.h5",
+      "bytes": 3734008,
+      "sha256": "5c28333f6412a116516c7644bb4d15d72abb5b2a80ae14d7bb9cfa67794a5f86",
+      "n_nodes": 19396,
+      "n_surface_nodes": 234,
+      "cd_openfoam": 0.008424419,
+      "cl_openfoam": -0.2815854
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00831/09.h5",
+      "bytes": 10579072,
+      "sha256": "6f8b591b4ae76835041ad4e6a3ca3d7fded1a7aa7588c5234f104fd7e1a24f55",
+      "n_nodes": 55064,
+      "n_surface_nodes": 439,
+      "cd_openfoam": 0.008712006,
+      "cl_openfoam": -0.281223
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00841/07.h5",
+      "bytes": 3354776,
+      "sha256": "cee33de455e55bbe0e89efe650f9f33d7bac4de2b6b78e8943c1c08a3f815388",
+      "n_nodes": 17417,
+      "n_surface_nodes": 201,
+      "cd_openfoam": 0.007605027,
+      "cl_openfoam": 0.5131859
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00864/00.h5",
+      "bytes": 1515880,
+      "sha256": "c7f384bf53533493043e29d80eccd1e00748cdff37ba002e19d46682f65c9e67",
+      "n_nodes": 7822,
+      "n_surface_nodes": 134,
+      "cd_openfoam": 0.0100601,
+      "cl_openfoam": 0.02836956
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00864/07.h5",
+      "bytes": 3534400,
+      "sha256": "85f39bd016a4e78e07024062d93e6520585b941d1ebc6a3dc391555a6aeed6a9",
+      "n_nodes": 18355,
+      "n_surface_nodes": 216,
+      "cd_openfoam": 0.009870937,
+      "cl_openfoam": 0.02723264
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00864/09.h5",
+      "bytes": 10130592,
+      "sha256": "04ffda38be61b1ec89a626be2dd208f52f232fa16855ec516947ef38f37f619c",
+      "n_nodes": 52728,
+      "n_surface_nodes": 414,
+      "cd_openfoam": 0.00984739,
+      "cl_openfoam": 0.02639831
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00883/07.h5",
+      "bytes": 3485736,
+      "sha256": "270413a440ec2f8335eaa8952e25f66a7ae1f921ebacb32d2c5830fc49eca784",
+      "n_nodes": 18101,
+      "n_surface_nodes": 214,
+      "cd_openfoam": 0.01770455,
+      "cl_openfoam": 1.258717
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00900/00.h5",
+      "bytes": 1500872,
+      "sha256": "067ee93a1c4a460cc167d328105e4298e31cf4cfbac29467df80a99fcb392195",
+      "n_nodes": 7743,
+      "n_surface_nodes": 132,
+      "cd_openfoam": 0.009123371,
+      "cl_openfoam": 0.5960624
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00900/07.h5",
+      "bytes": 3488088,
+      "sha256": "1e5f98ccc2995e47f98f625bd11004c08824bf55171e3125d4a09fd63323e27f",
+      "n_nodes": 18113,
+      "n_surface_nodes": 212,
+      "cd_openfoam": 0.008932164,
+      "cl_openfoam": 0.5937674
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00900/09.h5",
+      "bytes": 10037240,
+      "sha256": "b48f8cade35b8aba01cb07bd29243235d3db0fc02ae577676e4ba37b57b347b9",
+      "n_nodes": 52241,
+      "n_surface_nodes": 409,
+      "cd_openfoam": 0.009016781,
+      "cl_openfoam": 0.5930938
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00904/00.h5",
+      "bytes": 1714280,
+      "sha256": "674ac24c9576c81c68dc378331e60ce4f878297d580e6f651b39df11b8b29318",
+      "n_nodes": 8858,
+      "n_surface_nodes": 160,
+      "cd_openfoam": 0.02283342,
+      "cl_openfoam": 1.491295
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00904/07.h5",
+      "bytes": 3780128,
+      "sha256": "dea390f934ddae8ef0f1c79caabd3d8b839fdee33182e1870a9069e18dd0be79",
+      "n_nodes": 19637,
+      "n_surface_nodes": 238,
+      "cd_openfoam": 0.01906569,
+      "cl_openfoam": 1.522804
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00904/09.h5",
+      "bytes": 10998112,
+      "sha256": "ba6d14c25953f1e03e3f0fd5d1a276168c970f8294f33c5d3d202add0b808f89",
+      "n_nodes": 57248,
+      "n_surface_nodes": 461,
+      "cd_openfoam": 0.01941334,
+      "cl_openfoam": 1.523804
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00960/00.h5",
+      "bytes": 1501592,
+      "sha256": "0c2cc923d8037ee1af6f92f0c30a96b6074ddbd6a146fe9f161e44aeb81a63a4",
+      "n_nodes": 7747,
+      "n_surface_nodes": 134,
+      "cd_openfoam": 0.02177443,
+      "cl_openfoam": 1.353776
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00960/07.h5",
+      "bytes": 3498056,
+      "sha256": "cf33051d1a9013eab3dbb56410d4090913f603635e7ac6e3436b679ea8b9eb97",
+      "n_nodes": 18165,
+      "n_surface_nodes": 215,
+      "cd_openfoam": 0.01919994,
+      "cl_openfoam": 1.349573
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00960/09.h5",
+      "bytes": 9994616,
+      "sha256": "8085f63391c1b46774d8b04df2dcd12a5970a6c08c427b87cd719e78e503f768",
+      "n_nodes": 52019,
+      "n_surface_nodes": 409,
+      "cd_openfoam": 0.0190802,
+      "cl_openfoam": 1.352965
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00961/00.h5",
+      "bytes": 1325512,
+      "sha256": "661396486f9dfbebb48083299f886542cd023e7dc15344025fc7736d16543d98",
+      "n_nodes": 6838,
+      "n_surface_nodes": 111,
+      "cd_openfoam": 0.009179583,
+      "cl_openfoam": 0.2292729
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00961/07.h5",
+      "bytes": 3193176,
+      "sha256": "f9a036f9fc57370dae629ecc86dc767078a8035e7cb0b85a1995f57e37cf3cb1",
+      "n_nodes": 16574,
+      "n_surface_nodes": 188,
+      "cd_openfoam": 0.009530375,
+      "cl_openfoam": 0.2268221
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00961/09.h5",
+      "bytes": 9396360,
+      "sha256": "7743758998cdeacc85087cdd443beec8634a5e3eb4e7f9547a0eda610317e1b5",
+      "n_nodes": 48902,
+      "n_surface_nodes": 376,
+      "cd_openfoam": 0.009883207,
+      "cl_openfoam": 0.2251294
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00968/00.h5",
+      "bytes": 1501256,
+      "sha256": "732806b0571ef2dbd5906155a29ffbdf0f0d1dc63e4c4595fcf88c4a8b704321",
+      "n_nodes": 7745,
+      "n_surface_nodes": 132,
+      "cd_openfoam": 0.008759055,
+      "cl_openfoam": -0.3279949
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00968/07.h5",
+      "bytes": 3588376,
+      "sha256": "48044ea0e7ad5b4f0cbc155a1d3602b90884127bce07459dc9b165aff827e88f",
+      "n_nodes": 18636,
+      "n_surface_nodes": 222,
+      "cd_openfoam": 0.008132303,
+      "cl_openfoam": -0.3299426
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00968/09.h5",
+      "bytes": 10271040,
+      "sha256": "bab7d57b4d2e516b4eb09f14b7f20444fe2bce12ae727e6db8fc393ced17a8fc",
+      "n_nodes": 53459,
+      "n_surface_nodes": 423,
+      "cd_openfoam": 0.008334817,
+      "cl_openfoam": -0.3298084
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00991/07.h5",
+      "bytes": 3733376,
+      "sha256": "ac0749b1aa9ba77d17a24799277a7fa2afe9fe4e024bf07e1140fd3f508370af",
+      "n_nodes": 19393,
+      "n_surface_nodes": 234,
+      "cd_openfoam": 0.008548274,
+      "cl_openfoam": 0.5727425
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/00998/07.h5",
+      "bytes": 3490264,
+      "sha256": "06425b1bd979bea3ad74c8f32f2365d56efb2d8e51b26a232d49808f9b42b1f9",
+      "n_nodes": 18124,
+      "n_surface_nodes": 214,
+      "cd_openfoam": 0.01078707,
+      "cl_openfoam": 0.8867115
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01000/07.h5",
+      "bytes": 3488424,
+      "sha256": "2834a216ba67d60ba80a92c4da2ee96273bd16681a97d6be3f3d0aa027496612",
+      "n_nodes": 18115,
+      "n_surface_nodes": 214,
+      "cd_openfoam": 0.0105109,
+      "cl_openfoam": 0.5319117
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01001/00.h5",
+      "bytes": 1392136,
+      "sha256": "50b47b79a4675693cb125ab264f7caf723b4991a1fabb55107a16795f36e34be",
+      "n_nodes": 7186,
+      "n_surface_nodes": 119,
+      "cd_openfoam": 0.009570148,
+      "cl_openfoam": 0.5766162
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01001/07.h5",
+      "bytes": 3291288,
+      "sha256": "955942429d9602834e4e68d00360e0dd6764de6bfd2e2ea8065cca71f0f82d3a",
+      "n_nodes": 17086,
+      "n_surface_nodes": 196,
+      "cd_openfoam": 0.009195121,
+      "cl_openfoam": 0.5677109
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01001/09.h5",
+      "bytes": 9631080,
+      "sha256": "b95fb3d85ec04e3d49b7a5062c9434cd4aa86860f69d8dc216bb06c8615ed079",
+      "n_nodes": 50125,
+      "n_surface_nodes": 388,
+      "cd_openfoam": 0.009126448,
+      "cl_openfoam": 0.566487
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01004/00.h5",
+      "bytes": 1511032,
+      "sha256": "baa04a9e5c677aaa7a5d9cba07cc19cf421ba6367f4b98c237ee7daca9d0ba29",
+      "n_nodes": 7796,
+      "n_surface_nodes": 135,
+      "cd_openfoam": 0.00774029,
+      "cl_openfoam": -0.1641318
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01004/07.h5",
+      "bytes": 3733816,
+      "sha256": "389f97e8e7d4978f05a2ff8f6e56cee451ab8004cc87d659ff35782bd59f4c62",
+      "n_nodes": 19395,
+      "n_surface_nodes": 234,
+      "cd_openfoam": 0.00762906,
+      "cl_openfoam": -0.161813
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01004/09.h5",
+      "bytes": 10636072,
+      "sha256": "93a6c4ccedb67be3e0b62cf1e9bc0bb0d6b418d3e9cb27cd5285b9568275371d",
+      "n_nodes": 55361,
+      "n_surface_nodes": 442,
+      "cd_openfoam": 0.007735621,
+      "cl_openfoam": -0.1611909
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01013/07.h5",
+      "bytes": 3047736,
+      "sha256": "8b69a22e1fc9d9a51e26cce38e447c92a42b9b936a0d6d43bb2a8c653b059c9b",
+      "n_nodes": 15815,
+      "n_surface_nodes": 176,
+      "cd_openfoam": 0.009881164,
+      "cl_openfoam": 0.4551232
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01023/00.h5",
+      "bytes": 1418096,
+      "sha256": "524d80d39d349e206e74ce8a1ae9b34747b226124f3d46fe19c20e7148c23336",
+      "n_nodes": 7316,
+      "n_surface_nodes": 122,
+      "cd_openfoam": 0.009522734,
+      "cl_openfoam": -0.01797888
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01023/07.h5",
+      "bytes": 3366800,
+      "sha256": "cf793e909b7a5ffafd8f0ee6747f224425f899d9bac41216524ba9117049567b",
+      "n_nodes": 17480,
+      "n_surface_nodes": 204,
+      "cd_openfoam": 0.009623114,
+      "cl_openfoam": -0.01486674
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01023/09.h5",
+      "bytes": 9919344,
+      "sha256": "b0747fc39fded6deec431078d9748460b1d76c9885933a94d2242d022659bf4e",
+      "n_nodes": 51627,
+      "n_surface_nodes": 403,
+      "cd_openfoam": 0.009799776,
+      "cl_openfoam": -0.01432344
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01037/00.h5",
+      "bytes": 1511032,
+      "sha256": "0d5f1a43277a46d12625aedfa6f96eb31c39fb7fa327f46fcf7d18943522d3d8",
+      "n_nodes": 7796,
+      "n_surface_nodes": 135,
+      "cd_openfoam": 0.008863437,
+      "cl_openfoam": 0.4698865
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01037/07.h5",
+      "bytes": 3709040,
+      "sha256": "de2e2567cd8548e3f7f6b1fc35879d197f9c4151d2006fa892270fa0d7086413",
+      "n_nodes": 19266,
+      "n_surface_nodes": 232,
+      "cd_openfoam": 0.008649082,
+      "cl_openfoam": 0.4661509
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01037/09.h5",
+      "bytes": 10347616,
+      "sha256": "4c8a59d3e531c1b354960eaf212ce9d30c87c7600a9da3afb460a9547f679274",
+      "n_nodes": 53858,
+      "n_surface_nodes": 427,
+      "cd_openfoam": 0.008687516,
+      "cl_openfoam": 0.4654088
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01046/07.h5",
+      "bytes": 3534400,
+      "sha256": "9d6c93e0b8d0973e112e01e4fdaa66324785bd5d8b3dfa5ba9b85da5c542c803",
+      "n_nodes": 18355,
+      "n_surface_nodes": 216,
+      "cd_openfoam": 0.01022354,
+      "cl_openfoam": 0.268737
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01048/00.h5",
+      "bytes": 1507896,
+      "sha256": "8e22884288913d54ac54fcac54eb04afea391b1d4a4e42d06ebf150695a5e2df",
+      "n_nodes": 7780,
+      "n_surface_nodes": 133,
+      "cd_openfoam": 0.01383622,
+      "cl_openfoam": 1.12545
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01048/07.h5",
+      "bytes": 3522384,
+      "sha256": "8e0dbd954d0265be7bc6f06a691b393a825aeaf0feeb069bd9afc505b87ddd4e",
+      "n_nodes": 18292,
+      "n_surface_nodes": 215,
+      "cd_openfoam": 0.01307385,
+      "cl_openfoam": 1.127725
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01048/09.h5",
+      "bytes": 10111072,
+      "sha256": "d7816537fee50ea74c392fe648082cf7a73fe810d0d85efef0526aa381fb7cbb",
+      "n_nodes": 52626,
+      "n_surface_nodes": 413,
+      "cd_openfoam": 0.01321515,
+      "cl_openfoam": 1.127473
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01064/07.h5",
+      "bytes": 3514352,
+      "sha256": "037c3bdd8d09928296351fa6f9e178e69340369f620655791b2f8dc4db672a23",
+      "n_nodes": 18250,
+      "n_surface_nodes": 216,
+      "cd_openfoam": 0.008944764,
+      "cl_openfoam": 0.5240808
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01071/00.h5",
+      "bytes": 1501064,
+      "sha256": "0ba15677e5d1a6bbeba7289c6d89cfff61091826cb5ee0f595676157e52ff378",
+      "n_nodes": 7744,
+      "n_surface_nodes": 132,
+      "cd_openfoam": 0.009515707,
+      "cl_openfoam": 0.7052857
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01071/07.h5",
+      "bytes": 3465488,
+      "sha256": "d545e51142e064f4c62a0a3f39015b0ac110bb1afe8e5917abd3780b74d423d6",
+      "n_nodes": 17995,
+      "n_surface_nodes": 212,
+      "cd_openfoam": 0.009219474,
+      "cl_openfoam": 0.7045764
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01071/09.h5",
+      "bytes": 10076008,
+      "sha256": "5537ae0826e30a1b19e8d87aebaf5edba4f9a71d1526ce864f7357b2e721ae19",
+      "n_nodes": 52443,
+      "n_surface_nodes": 411,
+      "cd_openfoam": 0.00933163,
+      "cl_openfoam": 0.703583
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01118/00.h5",
+      "bytes": 1501784,
+      "sha256": "81fdf4fd5d1241114c930d5e1f5546e775353a541e08c06f83c0d3b539f38566",
+      "n_nodes": 7748,
+      "n_surface_nodes": 134,
+      "cd_openfoam": 0.02284494,
+      "cl_openfoam": 1.575542
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01118/07.h5",
+      "bytes": 3731976,
+      "sha256": "4e97341b70b22c12f214d1dab8f4114deef52c1435a2fd002fe9fdb1d9ae371a",
+      "n_nodes": 19386,
+      "n_surface_nodes": 234,
+      "cd_openfoam": 0.01878774,
+      "cl_openfoam": 1.617684
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01118/09.h5",
+      "bytes": 10382240,
+      "sha256": "90fb1a2fc2f39b01107bb0c0484212d44fd7d43dc444899547d13096c7c6a522",
+      "n_nodes": 54039,
+      "n_surface_nodes": 429,
+      "cd_openfoam": 0.01873776,
+      "cl_openfoam": 1.623238
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01123/07.h5",
+      "bytes": 3500304,
+      "sha256": "2051f03805ea1dd4db4e9fcf5618ab973a1ca773ea7598fb7d19222360c0e768",
+      "n_nodes": 18177,
+      "n_surface_nodes": 215,
+      "cd_openfoam": 0.009934862,
+      "cl_openfoam": 0.3144211
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01137/07.h5",
+      "bytes": 3244784,
+      "sha256": "250349e25c3c0bb07c5e31700a03bdf37cfd39dab8be2b66e947c1fae1dcd3fd",
+      "n_nodes": 16843,
+      "n_surface_nodes": 192,
+      "cd_openfoam": 0.007192808,
+      "cl_openfoam": -0.05567033
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01154/07.h5",
+      "bytes": 3534976,
+      "sha256": "415189aa9209fafa0c95dc642b6f612aae55e0e145e2ed9a9dbd0c520efd8b78",
+      "n_nodes": 18358,
+      "n_surface_nodes": 216,
+      "cd_openfoam": 0.00956675,
+      "cl_openfoam": 0.1557675
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01164/07.h5",
+      "bytes": 3389400,
+      "sha256": "7f2cfb3b791e553bd672258fd6c6f788fd93e54a39fee57e6fd6f2792e13caa6",
+      "n_nodes": 17598,
+      "n_surface_nodes": 204,
+      "cd_openfoam": 0.008896363,
+      "cl_openfoam": -0.04526605
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01169/07.h5",
+      "bytes": 3489768,
+      "sha256": "4dee3ab1f1dd6355f37b4ed0924c252cb4167a46d4eafc8a0a82040bbd7083a8",
+      "n_nodes": 18122,
+      "n_surface_nodes": 214,
+      "cd_openfoam": 0.008804914,
+      "cl_openfoam": 0.04937533
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01174/07.h5",
+      "bytes": 3490648,
+      "sha256": "0a07452c066a68c712c4ab043d65023713886f3ad40b89ef3f6529e601914dbf",
+      "n_nodes": 18126,
+      "n_surface_nodes": 214,
+      "cd_openfoam": 0.008078509,
+      "cl_openfoam": -0.0456914
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01179/07.h5",
+      "bytes": 3489880,
+      "sha256": "5b1e57a9315dd1049c6e7ff1eb0b7f993f74d4a17566da82f692e1002fd365e4",
+      "n_nodes": 18122,
+      "n_surface_nodes": 214,
+      "cd_openfoam": 0.0109181,
+      "cl_openfoam": 1.010867
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01205/07.h5",
+      "bytes": 3733432,
+      "sha256": "e87d6cc60c6847c1011d967983e63f4cff1732264da5ddd4018c653a47f4bccd",
+      "n_nodes": 19393,
+      "n_surface_nodes": 234,
+      "cd_openfoam": 0.01223137,
+      "cl_openfoam": 1.150571
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01221/07.h5",
+      "bytes": 3733952,
+      "sha256": "b5c35b2aec7c723738e29e8fe5aa09be5306552b6e76acc0142cbcf4c39011ef",
+      "n_nodes": 19396,
+      "n_surface_nodes": 234,
+      "cd_openfoam": 0.01051152,
+      "cl_openfoam": 1.085573
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01222/07.h5",
+      "bytes": 3523728,
+      "sha256": "6db07c109ec5350ef578ee1d5abf9f77847a7fef4cba3d337ba29c6c0f9d31b3",
+      "n_nodes": 18299,
+      "n_surface_nodes": 215,
+      "cd_openfoam": 0.008881889,
+      "cl_openfoam": 0.1523943
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01223/07.h5",
+      "bytes": 3511032,
+      "sha256": "5243319e62758b5639b14338098d7990475f2d62944b17296dd026f5c479a91e",
+      "n_nodes": 18233,
+      "n_surface_nodes": 216,
+      "cd_openfoam": 0.01348366,
+      "cl_openfoam": 0.7563577
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01227/07.h5",
+      "bytes": 3522200,
+      "sha256": "d882a956ea8af33f44c8d4026ba469d948953a82ec43576e68e16784140d51de",
+      "n_nodes": 18291,
+      "n_surface_nodes": 217,
+      "cd_openfoam": 0.03268527,
+      "cl_openfoam": 1.369145
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01242/07.h5",
+      "bytes": 3389592,
+      "sha256": "12698d2149241f529d45e74224e7fb30774d9caa7a4dcfde1802509777a2fd4f",
+      "n_nodes": 17599,
+      "n_surface_nodes": 204,
+      "cd_openfoam": 0.011379,
+      "cl_openfoam": 1.14611
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01253/00.h5",
+      "bytes": 1500184,
+      "sha256": "50478a4b73d7a73704a8f35cc1c29e786112eb03a404b0e4f02682aaae28b51a",
+      "n_nodes": 7740,
+      "n_surface_nodes": 132,
+      "cd_openfoam": 0.01108025,
+      "cl_openfoam": -0.01831006
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01253/07.h5",
+      "bytes": 3425176,
+      "sha256": "f65c148ee4bfa42389e1116c63b30d1be9b679dfe00ffb2d9023ec9d1dadc267",
+      "n_nodes": 17785,
+      "n_surface_nodes": 207,
+      "cd_openfoam": 0.01087774,
+      "cl_openfoam": -0.01306774
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01253/09.h5",
+      "bytes": 9860616,
+      "sha256": "7f78a02e6bfc17525f06e6e22a664db44bb38564bc8008e315dab790475e68fc",
+      "n_nodes": 51321,
+      "n_surface_nodes": 400,
+      "cd_openfoam": 0.01090791,
+      "cl_openfoam": -0.01066347
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01273/00.h5",
+      "bytes": 1486472,
+      "sha256": "df906375f1f2d93410e86aa91751f59a76ed76f31bb6ae2e2e32c75e5d881ecc",
+      "n_nodes": 7668,
+      "n_surface_nodes": 132,
+      "cd_openfoam": 0.008781487,
+      "cl_openfoam": 0.07146959
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01273/07.h5",
+      "bytes": 3536760,
+      "sha256": "c325f69ae0927bdcd3a5adbdff4755ff544d2d2f6cc06a88efdfbe3ea68da733",
+      "n_nodes": 18367,
+      "n_surface_nodes": 216,
+      "cd_openfoam": 0.00873342,
+      "cl_openfoam": 0.07252446
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01273/09.h5",
+      "bytes": 10174256,
+      "sha256": "633fc880d43bdf21d7adec2c8937c494727bba7943fc2cda4198490efd28cb17",
+      "n_nodes": 52955,
+      "n_surface_nodes": 418,
+      "cd_openfoam": 0.008869628,
+      "cl_openfoam": 0.0729043
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01278/00.h5",
+      "bytes": 1515688,
+      "sha256": "2d40937833306d08f7271c5b40f42f3f7257c06ed5dafa535c62e27cd8ed9825",
+      "n_nodes": 7821,
+      "n_surface_nodes": 134,
+      "cd_openfoam": 0.01645235,
+      "cl_openfoam": 1.192207
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01278/07.h5",
+      "bytes": 3533632,
+      "sha256": "050980a1f991b3fefd3f168185421a2eff6afb7c05e14b636ab99fd5db435d92",
+      "n_nodes": 18351,
+      "n_surface_nodes": 216,
+      "cd_openfoam": 0.0161369,
+      "cl_openfoam": 1.194311
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01278/09.h5",
+      "bytes": 10054440,
+      "sha256": "00117455bab67cd6f9bb92bcd138af45e0217e1539a17f696bec28fa0dfc402a",
+      "n_nodes": 52331,
+      "n_surface_nodes": 412,
+      "cd_openfoam": 0.01677348,
+      "cl_openfoam": 1.191886
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01284/07.h5",
+      "bytes": 3278008,
+      "sha256": "0577528b43fc8edbcfc6afaf97fbec2c767ff28faa428c2c00f71c7dca0455e0",
+      "n_nodes": 17017,
+      "n_surface_nodes": 195,
+      "cd_openfoam": 0.01255422,
+      "cl_openfoam": 0.6012338
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01309/07.h5",
+      "bytes": 2837712,
+      "sha256": "7896cbda15613fadd5c8c9f247776c37b1d36c4a178f581acab9c76eaaf46ada",
+      "n_nodes": 14719,
+      "n_surface_nodes": 159,
+      "cd_openfoam": 0.01058315,
+      "cl_openfoam": 0.8299041
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01333/07.h5",
+      "bytes": 3023400,
+      "sha256": "da01cf26811f2d42de09fc0eb1c01d4e04b1797550bdb28fea7e3ceda09d7df8",
+      "n_nodes": 15688,
+      "n_surface_nodes": 174,
+      "cd_openfoam": 0.01228228,
+      "cl_openfoam": 1.355948
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01334/00.h5",
+      "bytes": 1515304,
+      "sha256": "b7743b9c21481a8d90c3ad0af459a93ddad9eb8d6b3af4707e895f8bd28795ba",
+      "n_nodes": 7819,
+      "n_surface_nodes": 134,
+      "cd_openfoam": 0.01278972,
+      "cl_openfoam": 0.778877
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01334/07.h5",
+      "bytes": 3533248,
+      "sha256": "05b2c218571744b0d13cb137a6d79ba3de9d5b8a208105cdb64257b7c56e90ab",
+      "n_nodes": 18349,
+      "n_surface_nodes": 216,
+      "cd_openfoam": 0.01276292,
+      "cl_openfoam": 0.7756209
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01334/09.h5",
+      "bytes": 9860024,
+      "sha256": "2ab6fbbf7d06a060329d6a8e6b3454a9984761e30c8cca722b948b684c09cc51",
+      "n_nodes": 51318,
+      "n_surface_nodes": 402,
+      "cd_openfoam": 0.01305572,
+      "cl_openfoam": 0.7735566
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01337/00.h5",
+      "bytes": 1534520,
+      "sha256": "80eb41d3ca7ee889f28f4d9abc396c1c5583d21ba75e6c3adcf0e48f051dc972",
+      "n_nodes": 7919,
+      "n_surface_nodes": 138,
+      "cd_openfoam": 0.00896529,
+      "cl_openfoam": -0.128098
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01337/07.h5",
+      "bytes": 3779552,
+      "sha256": "59ab544f923d8ab435418d174f81c45aee8f87edb6e07117982070334f9fbf26",
+      "n_nodes": 19634,
+      "n_surface_nodes": 238,
+      "cd_openfoam": 0.009072895,
+      "cl_openfoam": -0.1242329
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01337/09.h5",
+      "bytes": 10593024,
+      "sha256": "f1bf42504725d3cbae11fd7adfc1c3efaa4906f142a83dd45dd2a884b826477f",
+      "n_nodes": 55137,
+      "n_surface_nodes": 440,
+      "cd_openfoam": 0.009396295,
+      "cl_openfoam": -0.1225408
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01369/07.h5",
+      "bytes": 3511416,
+      "sha256": "f7896df5769e8786e820b49f24d7f0941cf9517b79300f68f6368364e351d891",
+      "n_nodes": 18235,
+      "n_surface_nodes": 216,
+      "cd_openfoam": 0.01180628,
+      "cl_openfoam": -0.2956736
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01373/07.h5",
+      "bytes": 3733568,
+      "sha256": "da07a2d1d301af839433977778cfcc9e7204347112a659722977e84a2ff17dfc",
+      "n_nodes": 19394,
+      "n_surface_nodes": 234,
+      "cd_openfoam": 0.009891096,
+      "cl_openfoam": 0.5218679
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01378/07.h5",
+      "bytes": 3489960,
+      "sha256": "ff5e267cce07abbc474d52f5063a74012582b33868bcdb14faf3d48cc65e627c",
+      "n_nodes": 18123,
+      "n_surface_nodes": 214,
+      "cd_openfoam": 0.009706894,
+      "cl_openfoam": 0.1011126
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01380/07.h5",
+      "bytes": 3278392,
+      "sha256": "dbe6aaf0bcaec165029d39578bbdbc12da9e7717cd288cdc091b16a0121bd5cd",
+      "n_nodes": 17019,
+      "n_surface_nodes": 195,
+      "cd_openfoam": 0.01060342,
+      "cl_openfoam": 0.4702119
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01382/07.h5",
+      "bytes": 3534784,
+      "sha256": "8cb6a8cd59a33eb348ea28e41eaa6f974cb0aa2d071e378ef50c2fc8a80519b9",
+      "n_nodes": 18357,
+      "n_surface_nodes": 216,
+      "cd_openfoam": 0.01149985,
+      "cl_openfoam": 0.7957447
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01399/07.h5",
+      "bytes": 3489576,
+      "sha256": "05e2d45bf22a123803b04a46dc2d89340ceed404aedbe5446af0a2596df909c2",
+      "n_nodes": 18121,
+      "n_surface_nodes": 214,
+      "cd_openfoam": 0.00963281,
+      "cl_openfoam": 0.7464347
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01413/07.h5",
+      "bytes": 3780512,
+      "sha256": "6c041aa6cf48864f983d1fd8545825bc2af06e1a837d95dabd42aa3a2164b320",
+      "n_nodes": 19639,
+      "n_surface_nodes": 238,
+      "cd_openfoam": 0.008712642,
+      "cl_openfoam": -0.1405638
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01414/00.h5",
+      "bytes": 1486720,
+      "sha256": "8860925ff618e22c0d258e93748b4ef9a261811732b54c315629f298dcc4dc2f",
+      "n_nodes": 7669,
+      "n_surface_nodes": 132,
+      "cd_openfoam": 0.009820428,
+      "cl_openfoam": 0.04835173
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01414/07.h5",
+      "bytes": 3490152,
+      "sha256": "42183427c55e586114959b59f4a4b5d5933b2e55ffc46caabf5d72fb40766397",
+      "n_nodes": 18124,
+      "n_surface_nodes": 214,
+      "cd_openfoam": 0.009577501,
+      "cl_openfoam": 0.04720209
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01414/09.h5",
+      "bytes": 10058200,
+      "sha256": "fee00fbe8ba1fe77f94ee3e53da2e1940c87ea7dfb73cf75c863c6e6323c3b92",
+      "n_nodes": 52350,
+      "n_surface_nodes": 412,
+      "cd_openfoam": 0.009574162,
+      "cl_openfoam": 0.04654161
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01422/00.h5",
+      "bytes": 1486224,
+      "sha256": "90309b87275c9de2d9fb2a2e0544d88a222913f51b64dcf005ad38784f3dd1c5",
+      "n_nodes": 7667,
+      "n_surface_nodes": 132,
+      "cd_openfoam": 0.0106705,
+      "cl_openfoam": 0.4295753
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01422/07.h5",
+      "bytes": 3487848,
+      "sha256": "d90baacca6eb7329f5c202c64afcd7cf43d01ecfc52f1909ef9a60a25c3d6949",
+      "n_nodes": 18112,
+      "n_surface_nodes": 214,
+      "cd_openfoam": 0.0106548,
+      "cl_openfoam": 0.4231475
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01422/09.h5",
+      "bytes": 10055784,
+      "sha256": "1db648fd44a7d5885ee850f405afdd6ec98ca71f2532e4aafa66a4177d887b1c",
+      "n_nodes": 52338,
+      "n_surface_nodes": 412,
+      "cd_openfoam": 0.0107838,
+      "cl_openfoam": 0.4220697
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01433/00.h5",
+      "bytes": 1350344,
+      "sha256": "99d7e896b8755073d7d9222252cf875f52e9adfedd15ccc6f72fc433e26a1bec",
+      "n_nodes": 6968,
+      "n_surface_nodes": 114,
+      "cd_openfoam": 0.01622266,
+      "cl_openfoam": 0.9861777
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01433/07.h5",
+      "bytes": 3267288,
+      "sha256": "afce0365a26625d5dcb4c0e741d6a167de92a3013c46c9a220b298643e3f7116",
+      "n_nodes": 16961,
+      "n_surface_nodes": 196,
+      "cd_openfoam": 0.0161492,
+      "cl_openfoam": 0.9721107
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01433/09.h5",
+      "bytes": 9588800,
+      "sha256": "3739a9736458e9dd12335bc479b9ed27a302ba2ffc04a1474b2b85ad9266f11b",
+      "n_nodes": 49905,
+      "n_surface_nodes": 386,
+      "cd_openfoam": 0.01639604,
+      "cl_openfoam": 0.9697639
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01435/07.h5",
+      "bytes": 3464192,
+      "sha256": "ba31032f49c20bb33878733d9f49c3f9f30486cfe3de8361e59404cda9f0637f",
+      "n_nodes": 17988,
+      "n_surface_nodes": 210,
+      "cd_openfoam": 0.008508442,
+      "cl_openfoam": -0.1248344
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01454/07.h5",
+      "bytes": 3511464,
+      "sha256": "6a1b67da3a79414f858d73a1f040d3b6d5b4400ce3ad1a5a33cbc9103fb8e9a0",
+      "n_nodes": 18235,
+      "n_surface_nodes": 214,
+      "cd_openfoam": 0.01151382,
+      "cl_openfoam": 1.002983
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01463/07.h5",
+      "bytes": 3622424,
+      "sha256": "987ebc1cb4e3de2e04215f5fd0a193f64b41a6419be33c1ba15cc779f8abe936",
+      "n_nodes": 18814,
+      "n_surface_nodes": 225,
+      "cd_openfoam": 0.00882386,
+      "cl_openfoam": 0.3792708
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01473/07.h5",
+      "bytes": 4074304,
+      "sha256": "fcab6e7be4d4f6e77e27e8d8182ee08f95a3f9ea88469f46c7e83c55694fa83f",
+      "n_nodes": 21161,
+      "n_surface_nodes": 262,
+      "cd_openfoam": 0.008987405,
+      "cl_openfoam": -0.2107321
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01474/07.h5",
+      "bytes": 2999504,
+      "sha256": "645268550dc17f0adb8e9eed255d620a35cf05841c93fa46f4b5256eca0b0c38",
+      "n_nodes": 15563,
+      "n_surface_nodes": 172,
+      "cd_openfoam": 0.007772135,
+      "cl_openfoam": 0.6578734
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01517/07.h5",
+      "bytes": 3537344,
+      "sha256": "5a9ce3d36ea2358a2faa049c37fa1f77cb6cb31201ed2339551477099c7e7c12",
+      "n_nodes": 18370,
+      "n_surface_nodes": 218,
+      "cd_openfoam": 0.008982593,
+      "cl_openfoam": -0.01335303
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01539/00.h5",
+      "bytes": 1317856,
+      "sha256": "9b9b7b5c1d3e08e33d5530976e12d7571dd51a08a82f57cdba4b92c79e94a7e6",
+      "n_nodes": 6798,
+      "n_surface_nodes": 110,
+      "cd_openfoam": 0.01310533,
+      "cl_openfoam": 1.290601
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01539/07.h5",
+      "bytes": 3243000,
+      "sha256": "ef4ffb1374a10d1c9c07c4cd604488cd65e63de1e51d950635a64ee164161134",
+      "n_nodes": 16834,
+      "n_surface_nodes": 192,
+      "cd_openfoam": 0.01188164,
+      "cl_openfoam": 1.295947
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01539/09.h5",
+      "bytes": 9400776,
+      "sha256": "1e49dc712cd2c11d7b77586e275ef873260f4319b75aeda85d64434aab55c85c",
+      "n_nodes": 48925,
+      "n_surface_nodes": 376,
+      "cd_openfoam": 0.01182108,
+      "cl_openfoam": 1.295789
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01541/00.h5",
+      "bytes": 1501016,
+      "sha256": "dacabeb782e83202c311f1a0da56c161031faefd6d8ef2e2a4ee470f9cacf715",
+      "n_nodes": 7744,
+      "n_surface_nodes": 134,
+      "cd_openfoam": 0.03446194,
+      "cl_openfoam": 1.738976
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01541/07.h5",
+      "bytes": 3522968,
+      "sha256": "e3f450c01f48b202298b03f7cf06df376f2ea7cfcf29155bc25a17c5b7e8741b",
+      "n_nodes": 18295,
+      "n_surface_nodes": 217,
+      "cd_openfoam": 0.03149515,
+      "cl_openfoam": 1.681889
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01541/09.h5",
+      "bytes": 10225688,
+      "sha256": "e1b92549e8b1ff3747034765c252185855544d7549b5c30d67690ebd4adca642",
+      "n_nodes": 53223,
+      "n_surface_nodes": 421,
+      "cd_openfoam": 0.0470422,
+      "cl_openfoam": 1.881847
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01542/07.h5",
+      "bytes": 3389544,
+      "sha256": "4ef7e95b9d516573a97faedf322b66107ff67dc4c800a8e070588c0fef594154",
+      "n_nodes": 17599,
+      "n_surface_nodes": 206,
+      "cd_openfoam": 0.01790664,
+      "cl_openfoam": 1.233163
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01547/00.h5",
+      "bytes": 1494512,
+      "sha256": "0351677a4894b101be9456de211701d3dacd97689e892adcb48b3582c51d8272",
+      "n_nodes": 7710,
+      "n_surface_nodes": 133,
+      "cd_openfoam": 0.01356359,
+      "cl_openfoam": 1.156558
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01547/07.h5",
+      "bytes": 3513200,
+      "sha256": "698d0a8b83291c66a9cf4878c3fef156528b2c5a57a54e977390decb8c955470",
+      "n_nodes": 18244,
+      "n_surface_nodes": 216,
+      "cd_openfoam": 0.01260788,
+      "cl_openfoam": 1.164641
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01547/09.h5",
+      "bytes": 10095432,
+      "sha256": "243f151c16ae71dfc5e92092b52298b75d15f2aeafb22aacf712f398d610bc85",
+      "n_nodes": 52544,
+      "n_surface_nodes": 414,
+      "cd_openfoam": 0.01297239,
+      "cl_openfoam": 1.164032
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01558/07.h5",
+      "bytes": 3389208,
+      "sha256": "336352e69ab262f3868737cd408b8236e0593ae80224a1b8578142d0b3dee533",
+      "n_nodes": 17597,
+      "n_surface_nodes": 204,
+      "cd_openfoam": 0.01428785,
+      "cl_openfoam": 1.330038
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01563/07.h5",
+      "bytes": 3488232,
+      "sha256": "c47166b86b604218f08e6558e09fbae89d91810bd676fbeff07db7098856a1a8",
+      "n_nodes": 18114,
+      "n_surface_nodes": 214,
+      "cd_openfoam": 0.01247296,
+      "cl_openfoam": 1.07235
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01568/07.h5",
+      "bytes": 3244344,
+      "sha256": "b48e9527b0ae759a5c20581a7fe8882e712aafcdfcfeba36fe79c847d298b286",
+      "n_nodes": 16841,
+      "n_surface_nodes": 192,
+      "cd_openfoam": 0.008440469,
+      "cl_openfoam": 0.6800095
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01590/00.h5",
+      "bytes": 1487296,
+      "sha256": "6cbcf993f1c38a7af10f18dd9abb8479b489e9a41edd07e43a460a218814f34d",
+      "n_nodes": 7672,
+      "n_surface_nodes": 132,
+      "cd_openfoam": 0.01100742,
+      "cl_openfoam": 0.9308045
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01590/07.h5",
+      "bytes": 3490016,
+      "sha256": "3ea2979e29f6bbaf9614acfa5569707c3577a38d15ab00fbad6864f1f8978182",
+      "n_nodes": 18123,
+      "n_surface_nodes": 214,
+      "cd_openfoam": 0.01045761,
+      "cl_openfoam": 0.9313452
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01590/09.h5",
+      "bytes": 10173736,
+      "sha256": "0c48aa4134f0264e32cc9aadece7d2e3ca104e1c643c51fd8130474d128d94ed",
+      "n_nodes": 52952,
+      "n_surface_nodes": 418,
+      "cd_openfoam": 0.0106007,
+      "cl_openfoam": 0.9304875
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01602/07.h5",
+      "bytes": 3782432,
+      "sha256": "64c6cd0f41218392c7d3101244a268227d652d4ea223817d803af3c668730915",
+      "n_nodes": 19649,
+      "n_surface_nodes": 238,
+      "cd_openfoam": 0.007802909,
+      "cl_openfoam": 0.2454087
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01648/00.h5",
+      "bytes": 1500872,
+      "sha256": "8bb330ac34dcda84740fc59cb9e526f29b17dfdd669c2ef50d2186ff591095a0",
+      "n_nodes": 7743,
+      "n_surface_nodes": 132,
+      "cd_openfoam": 0.0101978,
+      "cl_openfoam": 0.6933212
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01648/07.h5",
+      "bytes": 3491032,
+      "sha256": "a9b4236b6d598e1c3ffc47accdf86d66dc9c8f546bbea48002faefb4e21e348d",
+      "n_nodes": 18128,
+      "n_surface_nodes": 214,
+      "cd_openfoam": 0.008997087,
+      "cl_openfoam": 0.6997314
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01648/09.h5",
+      "bytes": 10287888,
+      "sha256": "fda2a524ac3fa01649434e05ffe2f5dd6c82b9f3d0a02eff11e95bc49567f966",
+      "n_nodes": 53547,
+      "n_surface_nodes": 422,
+      "cd_openfoam": 0.009277688,
+      "cl_openfoam": 0.6987515
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01651/00.h5",
+      "bytes": 1326088,
+      "sha256": "367042ca14c2acd6bfeb47fb4e32f63274997ec4ac74e1c9ab04b4cf67ed194e",
+      "n_nodes": 6841,
+      "n_surface_nodes": 111,
+      "cd_openfoam": 0.01210257,
+      "cl_openfoam": 1.008043
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01651/07.h5",
+      "bytes": 3279024,
+      "sha256": "3b20a0eed50186c3b483b3f3b3cfd18b756bb6be87e60abfa29932d3cde0e5c8",
+      "n_nodes": 17022,
+      "n_surface_nodes": 195,
+      "cd_openfoam": 0.01144781,
+      "cl_openfoam": 1.007065
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01651/09.h5",
+      "bytes": 9533200,
+      "sha256": "0ce821346c268ee63b09e9ab8cb0545259c9127c04245dc6a386ea5f911bbad3",
+      "n_nodes": 49615,
+      "n_surface_nodes": 383,
+      "cd_openfoam": 0.0113653,
+      "cl_openfoam": 1.006145
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01673/07.h5",
+      "bytes": 3378488,
+      "sha256": "8c6ed87f639022195c4ce1f57e59aacf6d9212eddaa249881f012b638d5d130e",
+      "n_nodes": 17541,
+      "n_surface_nodes": 205,
+      "cd_openfoam": 0.01917106,
+      "cl_openfoam": 1.457563
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01678/00.h5",
+      "bytes": 1493112,
+      "sha256": "f15a5d68db33a0ce531bb5e4ad9697cedb7b0c5059676f7d827569b6b734bed2",
+      "n_nodes": 7703,
+      "n_surface_nodes": 133,
+      "cd_openfoam": 0.01846304,
+      "cl_openfoam": 1.262368
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01678/07.h5",
+      "bytes": 3510648,
+      "sha256": "cf8831bc55cef1b158327db46903be247b1d5f086adb728746abbf1efd65b043",
+      "n_nodes": 18231,
+      "n_surface_nodes": 216,
+      "cd_openfoam": 0.01738685,
+      "cl_openfoam": 1.270613
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01678/09.h5",
+      "bytes": 10071520,
+      "sha256": "35cd70720cb041c0e5447e19b234585e32f3b54cb4b8795249cce25c538f7ef0",
+      "n_nodes": 52420,
+      "n_surface_nodes": 413,
+      "cd_openfoam": 0.01772803,
+      "cl_openfoam": 1.271141
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01695/00.h5",
+      "bytes": 1499856,
+      "sha256": "bc4b8bed70586fb2deb93785e62c1b8daf75384b9383dcef9d88b6fe2cb331df",
+      "n_nodes": 7738,
+      "n_surface_nodes": 132,
+      "cd_openfoam": 0.009491125,
+      "cl_openfoam": -0.1060279
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01695/07.h5",
+      "bytes": 3511600,
+      "sha256": "ef1cb3d85c561d4a6da937bb5d6357ac219a4a346bdc1cc833cea6c5efdf57a0",
+      "n_nodes": 18236,
+      "n_surface_nodes": 214,
+      "cd_openfoam": 0.009394212,
+      "cl_openfoam": -0.09972845
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01695/09.h5",
+      "bytes": 9978840,
+      "sha256": "1f73725e9261579fa8a614f42c928c153f6ba78b6e06079240e4274b1a2ab3ed",
+      "n_nodes": 51937,
+      "n_surface_nodes": 406,
+      "cd_openfoam": 0.009446177,
+      "cl_openfoam": -0.09807632
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01709/07.h5",
+      "bytes": 3512184,
+      "sha256": "b0fa05ef7b127171ece21534850973ad5d843a04d01b9e5ca7d5b9422779527e",
+      "n_nodes": 18239,
+      "n_surface_nodes": 216,
+      "cd_openfoam": 0.009864693,
+      "cl_openfoam": -0.3167763
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01711/07.h5",
+      "bytes": 3588320,
+      "sha256": "e428c419cba861eeddf3c45eeace665459f43f6ef49e834ff2f66621180d008c",
+      "n_nodes": 18636,
+      "n_surface_nodes": 222,
+      "cd_openfoam": 0.007774451,
+      "cl_openfoam": -0.06134396
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01718/00.h5",
+      "bytes": 1487104,
+      "sha256": "435c4360c424c2bcdb8898c988aaeddae948a48c9dfed3e9443f251f355b7a35",
+      "n_nodes": 7671,
+      "n_surface_nodes": 132,
+      "cd_openfoam": 0.008701912,
+      "cl_openfoam": -0.4282691
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01718/07.h5",
+      "bytes": 3490264,
+      "sha256": "42de741647cae6325a5de6e8a69c168ec9f0d1bfb41eb0fdb868747b222dfca1",
+      "n_nodes": 18124,
+      "n_surface_nodes": 214,
+      "cd_openfoam": 0.00862992,
+      "cl_openfoam": -0.425069
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01718/09.h5",
+      "bytes": 10058200,
+      "sha256": "584c3ad373408fea0eca9e5f8f3185cc128261e71114cce23e0a90b9eeae7d9a",
+      "n_nodes": 52350,
+      "n_surface_nodes": 412,
+      "cd_openfoam": 0.00874308,
+      "cl_openfoam": -0.4243204
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01728/00.h5",
+      "bytes": 1707064,
+      "sha256": "1159948cf746d9835c26f497ddf17eae26ddd2c0666ca532cb3280a3e3048890",
+      "n_nodes": 8820,
+      "n_surface_nodes": 159,
+      "cd_openfoam": 0.009308028,
+      "cl_openfoam": 0.5116077
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01728/07.h5",
+      "bytes": 3782240,
+      "sha256": "295bce6b74815427c0d3a9b5592ed7b34099ace5576f4511511d2dffa4b042e8",
+      "n_nodes": 19648,
+      "n_surface_nodes": 238,
+      "cd_openfoam": 0.008976622,
+      "cl_openfoam": 0.5070488
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01728/09.h5",
+      "bytes": 10963488,
+      "sha256": "abb232205c394b2ff6c436564db5ae8ad88977d33edcc6ee7b5d81f84d9dc8a3",
+      "n_nodes": 57067,
+      "n_surface_nodes": 459,
+      "cd_openfoam": 0.009062749,
+      "cl_openfoam": 0.5062822
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01733/07.h5",
+      "bytes": 3500112,
+      "sha256": "a990db3e100e66bd6b92543a8c246e6933220f30694b5b44ff95527b651e5aa9",
+      "n_nodes": 18176,
+      "n_surface_nodes": 215,
+      "cd_openfoam": 0.01084367,
+      "cl_openfoam": -0.2828582
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01750/07.h5",
+      "bytes": 3389208,
+      "sha256": "2cb33e45b1239e2110e430ca0a209598091ca6bd475c88fdf15235b38c6e2254",
+      "n_nodes": 17597,
+      "n_surface_nodes": 204,
+      "cd_openfoam": 0.01248214,
+      "cl_openfoam": 1.217905
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01757/00.h5",
+      "bytes": 1391560,
+      "sha256": "d179842e51da1d908b67b8641b792e23a29b35ae48a63cf234e23b8acade3783",
+      "n_nodes": 7183,
+      "n_surface_nodes": 119,
+      "cd_openfoam": 0.0109054,
+      "cl_openfoam": 0.8489704
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01757/07.h5",
+      "bytes": 3291864,
+      "sha256": "dfd865ccd797efbde74bf4507e07791f07f0c8920d1a981b79d2b27af4417324",
+      "n_nodes": 17089,
+      "n_surface_nodes": 196,
+      "cd_openfoam": 0.01034293,
+      "cl_openfoam": 0.8447443
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01757/09.h5",
+      "bytes": 9630120,
+      "sha256": "bc958e87a54fb01d945c22391f6a921353851d2ab36cada666aef2e596d23589",
+      "n_nodes": 50120,
+      "n_surface_nodes": 388,
+      "cd_openfoam": 0.01026477,
+      "cl_openfoam": 0.8438836
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01758/07.h5",
+      "bytes": 3489496,
+      "sha256": "fd0b60a8346ad7a7e400149eb115311d57a8890dc5bbd248f2ab5797b3112cdd",
+      "n_nodes": 18120,
+      "n_surface_nodes": 214,
+      "cd_openfoam": 0.01324609,
+      "cl_openfoam": 1.189471
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01759/00.h5",
+      "bytes": 1166024,
+      "sha256": "c765680b08bc966a007c58f47bd04946438687bb478fcbfcb785ce76c7a3d738",
+      "n_nodes": 6005,
+      "n_surface_nodes": 90,
+      "cd_openfoam": 0.009082055,
+      "cl_openfoam": 0.7416844
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01759/07.h5",
+      "bytes": 2900760,
+      "sha256": "fb388aaf88a98ec4baa0f8a602911ba39e6531ddb25f26b6d18b349dd2ca44ad",
+      "n_nodes": 15048,
+      "n_surface_nodes": 164,
+      "cd_openfoam": 0.008736311,
+      "cl_openfoam": 0.7366126
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01759/09.h5",
+      "bytes": 8666064,
+      "sha256": "8a2b24605b9f1bdc640dd5d3de8f544756192eb82d036176e970c9a8edacc407",
+      "n_nodes": 45097,
+      "n_surface_nodes": 336,
+      "cd_openfoam": 0.008654332,
+      "cl_openfoam": 0.7345869
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01762/07.h5",
+      "bytes": 3490152,
+      "sha256": "4eca7e251970a2c5189662a4583beceb0b31453f1d7e923741ed1bf2a0ce9924",
+      "n_nodes": 18124,
+      "n_surface_nodes": 214,
+      "cd_openfoam": 0.01078205,
+      "cl_openfoam": 0.6423221
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01767/00.h5",
+      "bytes": 1407848,
+      "sha256": "56243430932b871bc37f918e2ebb6a5b57d07ff87bedab727969d16b36de6551",
+      "n_nodes": 7268,
+      "n_surface_nodes": 121,
+      "cd_openfoam": 0.01543555,
+      "cl_openfoam": 1.067673
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01767/07.h5",
+      "bytes": 3365648,
+      "sha256": "cd622f48eeb8be2e194cd7a74db9cc932928caa73b15b7e0e26bc77fc5c6c524",
+      "n_nodes": 17474,
+      "n_surface_nodes": 204,
+      "cd_openfoam": 0.01471686,
+      "cl_openfoam": 1.06392
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01767/09.h5",
+      "bytes": 9706696,
+      "sha256": "b3e17cd15d0f86615aa6c0ea2c827099e4b0608593df9cf0acbe5d56170ea676",
+      "n_nodes": 50519,
+      "n_surface_nodes": 392,
+      "cd_openfoam": 0.01464491,
+      "cl_openfoam": 1.063102
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01792/07.h5",
+      "bytes": 3490264,
+      "sha256": "c4ae745b3857e9b89249af79437aaa0fc87c85c790d1c0b3e206805f363ca308",
+      "n_nodes": 18124,
+      "n_surface_nodes": 214,
+      "cd_openfoam": 0.008073262,
+      "cl_openfoam": 0.4081713
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01797/07.h5",
+      "bytes": 3524120,
+      "sha256": "0dffcfcdcff005d0924f9825bbf37fa3ce87c327a123f9baf61616d5b5eb0146",
+      "n_nodes": 18301,
+      "n_surface_nodes": 217,
+      "cd_openfoam": 0.01189093,
+      "cl_openfoam": 0.3359895
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01808/00.h5",
+      "bytes": 1508280,
+      "sha256": "d8a3592604a99e547f7c153ce3940acb9f111f374059ed0c9c434df1b53a3750",
+      "n_nodes": 7782,
+      "n_surface_nodes": 133,
+      "cd_openfoam": 0.01009075,
+      "cl_openfoam": 0.4056868
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01808/07.h5",
+      "bytes": 3500936,
+      "sha256": "661be0b0db1193dc33bded4ef4a989701ab16356f92b6d25382e13672e807659",
+      "n_nodes": 18180,
+      "n_surface_nodes": 215,
+      "cd_openfoam": 0.00986046,
+      "cl_openfoam": 0.4031676
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01808/09.h5",
+      "bytes": 10094416,
+      "sha256": "951463054d673c05b666e706b1b00b88800052c229238a8ba2f3886fc2be4a82",
+      "n_nodes": 52539,
+      "n_surface_nodes": 414,
+      "cd_openfoam": 0.00985938,
+      "cl_openfoam": 0.4026812
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01809/07.h5",
+      "bytes": 3535608,
+      "sha256": "f70638dcb9acb226ca3091a924ab4e83611e75eabfd492281e40b134350f0c0e",
+      "n_nodes": 18361,
+      "n_surface_nodes": 216,
+      "cd_openfoam": 0.01350015,
+      "cl_openfoam": 1.368398
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01811/07.h5",
+      "bytes": 3489824,
+      "sha256": "4d3dafe29a4b110d12b669a26fcd744795e0e6f368010ca218f8f24c2a63a33b",
+      "n_nodes": 18122,
+      "n_surface_nodes": 214,
+      "cd_openfoam": 0.01440309,
+      "cl_openfoam": 1.269113
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01816/07.h5",
+      "bytes": 3513584,
+      "sha256": "db127a50fcb916b18918ffdc0aff933ecd31268edb7edb673044d986b97f0bb5",
+      "n_nodes": 18246,
+      "n_surface_nodes": 216,
+      "cd_openfoam": 0.01479868,
+      "cl_openfoam": 1.583074
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01821/07.h5",
+      "bytes": 3781664,
+      "sha256": "cf2d3ab356a7f90ad2b471da2b45eea4ee48ae00bdaef17c8bace8ac9696fab2",
+      "n_nodes": 19645,
+      "n_surface_nodes": 238,
+      "cd_openfoam": 0.01235663,
+      "cl_openfoam": 1.196903
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01835/00.h5",
+      "bytes": 1535288,
+      "sha256": "b85336e6d2c5516a6d48623391849dcc41aa81c33bf8a508fa3e00e2baf07655",
+      "n_nodes": 7923,
+      "n_surface_nodes": 138,
+      "cd_openfoam": 0.009707507,
+      "cl_openfoam": 0.5039671
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01835/07.h5",
+      "bytes": 3780512,
+      "sha256": "e455877ddceb81030fe42bab03e09d3891650b9d6d97e64730d999947ef05e0e",
+      "n_nodes": 19639,
+      "n_surface_nodes": 238,
+      "cd_openfoam": 0.009316078,
+      "cl_openfoam": 0.4972378
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01835/09.h5",
+      "bytes": 10689944,
+      "sha256": "11fa9914a213be7dd7c3c14d0735e5c7f3704f0249b7dedfde5cd36090467ba1",
+      "n_nodes": 55642,
+      "n_surface_nodes": 445,
+      "cd_openfoam": 0.00937124,
+      "cl_openfoam": 0.4960931
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01865/07.h5",
+      "bytes": 4026968,
+      "sha256": "72c46190d56bc97f097e6f6f7a4b4459f1b6735fa868eef617e9714057ce51f8",
+      "n_nodes": 20914,
+      "n_surface_nodes": 258,
+      "cd_openfoam": 0.0108446,
+      "cl_openfoam": 1.088618
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01975/00.h5",
+      "bytes": 1484880,
+      "sha256": "339cd9f1658b3c2bcd50b510e95a544117bc7cca9c077626126de5cb48346828",
+      "n_nodes": 7660,
+      "n_surface_nodes": 132,
+      "cd_openfoam": 0.01751195,
+      "cl_openfoam": 1.027175
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01975/07.h5",
+      "bytes": 3401040,
+      "sha256": "ea434e6eae9aa7fbe2ef44ef052f3ea65ddbdb4d4090f1008b2541b02d6394a3",
+      "n_nodes": 17659,
+      "n_surface_nodes": 207,
+      "cd_openfoam": 0.01728138,
+      "cl_openfoam": 1.02309
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01975/09.h5",
+      "bytes": 9896776,
+      "sha256": "8946d84eb30b690ec5e6e042cee5bcddc1e35a5421061128f7b20b56035fc18c",
+      "n_nodes": 51510,
+      "n_surface_nodes": 402,
+      "cd_openfoam": 0.0176492,
+      "cl_openfoam": 1.022212
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01977/00.h5",
+      "bytes": 1148216,
+      "sha256": "9c2977f085ecd121ed46d029cda5b7c3246e4552eb4df0b24986b39fce986cc9",
+      "n_nodes": 5912,
+      "n_surface_nodes": 88,
+      "cd_openfoam": 0.02955588,
+      "cl_openfoam": 1.636843
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01977/07.h5",
+      "bytes": 2846512,
+      "sha256": "74968801ae3554d38351abd5dd69491e654b7ab16a9e08ebc2adecc08c1f6c4c",
+      "n_nodes": 14765,
+      "n_surface_nodes": 158,
+      "cd_openfoam": 0.02037801,
+      "cl_openfoam": 1.713888
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01977/09.h5",
+      "bytes": 8563784,
+      "sha256": "be6569e03e75c59ce41bb45ae31b0b562ee0796bb1dad977fe1027e9e402164c",
+      "n_nodes": 44564,
+      "n_surface_nodes": 329,
+      "cd_openfoam": 0.02302219,
+      "cl_openfoam": 1.67244
+    },
+    {
+      "relative_path": "datasets/multi-fidelity-airfoil/01981/07.h5",
+      "bytes": 3413160,
+      "sha256": "5d11550e20dc78c2e2673d074851d5f8275dab0f794d4c82404d9c088d971886",
+      "n_nodes": 17722,
+      "n_surface_nodes": 206,
+      "cd_openfoam": 0.009435222,
+      "cl_openfoam": 0.2284644
+    }
+  ]
+}

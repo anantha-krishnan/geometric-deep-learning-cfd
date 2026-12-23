@@ -6,3 +6,5 @@ volume_results/
 validation_results/
 *.pt
 public_benchmarks/
+research/transolver-mesh-robustness/datasets/
+research/transolver-mesh-robustness/artifacts/

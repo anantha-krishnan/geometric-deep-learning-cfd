@@ -5,18 +5,18 @@
 | Item | State |
 | --- | --- |
 | Project | New standalone research; not continuation of the old paper |
-| Execution status | NOT STARTED; documentation handoff only |
-| Current stage | Stage 0: planning and persistent handoff |
-| Last completed action | Created the plan, journal and agent rules; verified documentation structure, local links and text hygiene (E002) |
-| Active jobs | None started by this research handoff |
-| Research data downloads | None performed for this new project |
-| Research implementation | None |
-| Experiments/checkpoints/results | None for this new project; legacy results are not new evidence |
-| Starting dataset | Multi-fidelity Airfoil, provisional pending Stage 1 |
-| Split/levels/seeds | Not frozen; 96/16/40 physical cases is only a provisional scale |
-| Blockers | No technical blocker established; awaiting explicit fresh-conversation start |
-| Next exact action | After the user starts: read AGENTS.md and PLAN.md; inspect/pin candidate documentation, paper, metadata and baseline code; log verified settings and unresolved questions before selecting a small development download |
-| Approval boundary | Do not start research now; no full download, new mesh/solve, training or architecture implementation |
+| Execution status | STARTED; Stages 1, 2, and 3 PASSED; ready for Stage 4 baseline training |
+| Current stage | Stage 4: Establish the unchanged Transolver baseline (ready to implement trainer & launch 10k-step run) |
+| Last completed action | Completed Stage 3: locked Stage 2 Gate (`(00, 07, 09)`, 96/16/40, 10k steps), built deterministic NACA-grouped split (`152` distinct NACA shapes, zero leakage, pilot cases/shapes excluded), downloaded & verified `264/264` HDF5 files (`1.167 GB`, SHA-256 manifest), implemented `src/eval/` (A/B/C metrics + CCW-safe triangulation remapping + surface arc-length remapping), froze `configs/stage3_eval_protocol.json`; all `34/34` unit tests pass (E006) |
+| Active jobs | None |
+| Research data downloads | Pilot subset (16 HDF5 + `metadata.csv`, `180.67 MB`) + Stage 3 study subset (`264` HDF5 files, `1,167,122,328` bytes = `1.167 GB`) at pinned rev `bd26bb81374b828cc35bc5b18a1bd5165148c9f3` |
+| Research implementation | `src/data/` (`download.py`, `hdf5_io.py`, `normalization.py`, `dataset.py`, `splits.py`), `src/models/` (`transolver.py`), `src/physics/` (`quadrature.py`, `forces.py`), `src/train/` (`losses.py`), `src/eval/` (`remapping.py`, `metrics.py`), `scripts/` (`stage1_*`, `stage2_benchmark.py`, `stage3_build_split_and_download.py`), `configs/` (`stage1_pilot_manifest.json`, `stage3_split_manifest.json`, `stage3_eval_protocol.json`), `tests/` (34 passing tests) |
+| Experiments/checkpoints/results | Stage 1 audit, Stage 2 hardware/benchmark report, Stage 3 split & eval protocol frozen; no Stage 4 baseline training run started yet |
+| Starting dataset | Multi-fidelity Airfoil (`psetinek/multi-fidelity-airfoil`, rev `bd26bb81374b828cc35bc5b18a1bd5165148c9f3`, ODbL) |
+| Split/levels/seeds | FROZEN in `configs/stage3_split_manifest.json` & `configs/stage3_eval_protocol.json`: triplet `("00", "07", "09")`, train `"07"`, fixed conditioning `0.7` (D010), `split_seed=202603`, `96/16/40` cases across `152` distinct NACA shapes, `10,000` optimizer steps (`bs=2`, `bf16`, `gradient_checkpointing=True`, VRAM cap `0.80`) |
+| Blockers | None |
+| Next exact action | Stage 4: implement `src/train/trainer.py` (with periodic latest-checkpoint saving for crash/restart resilience, `OneCycleLR`, best-val checkpoint selection, and machine-readable run record) and `scripts/stage4_train_baseline.py`, verify on unit tests, and run the 10,000-step baseline training on level `07` (`~1.8 h` estimated, `~2.27 GiB` VRAM) |
+| Approval boundary | Confirm start of the ~1.8-hour Stage 4 baseline GPU training run |
 
 This table is a mutable summary, not a replacement for the append-only history.
 Update it after each material action and before ending a session.
@@ -135,6 +135,290 @@ dataset audit, not at training.
 - No documentation failure or failed remedy occurred. No commit was created.
 - **Decision:** stop after persisting the handoff, as requested (D002). Current
   state remains NOT STARTED; the next action requires the fresh start request.
+
+## 2026-12-23 08:35 +05:30 - E003: Stage 1 Step 1 upstream audit, revision pinning, anomaly discovery and folder setup
+
+**Type:** source review, metadata audit and workspace setup.
+**Stage and linked decisions:** Stage 1 Step 1; establishes D009, D010, D011.
+
+### Question and why this action
+
+The user explicitly started the standalone research and instructed to begin with
+the documented next action only: inspect and pin upstream dataset documentation,
+paper, metadata, and baseline code, and log verified settings and unresolved
+questions before selecting a small development download. The user also requested
+separate folders for each family of Python files and datasets.
+
+### Inputs and pinned provenance
+
+All upstream artifacts were inspected read-only via public web/API endpoints; no
+HDF5 binary files or model checkpoints were downloaded.
+
+| Artifact | Verified pin / provenance | License & access |
+| --- | --- | --- |
+| HuggingFace dataset | `psetinek/multi-fidelity-airfoil`, `main` HEAD `bd26bb81374b828cc35bc5b18a1bd5165148c9f3` (last modified `2026-11-06T02:17:14Z`; 17,900 blobs = 107.222 GB / 99.858 GiB: 1,627 cases x 11 `.h5` files + `metadata.csv` + `README.md` + `.gitattributes`) | ODbL; public, ungated |
+| Upstream code repo | `psetinek/multi-fidelity-neural-surrogates`, `main` HEAD `f5a5f77111aabb11cf93dbebbf87bf0d4d98742c` (committed `2026-10-14 05:17:16 UTC`, message `update arxiv link`) | MIT; public |
+| Accompanying paper | `arXiv:2610.17221v1` (*Compute-optimal data scaling for neural surrogates via multi-fidelity training*, Setinek et al., NeurIPS 2026). Note: GitHub README badge text still says `2506.12007` (SIMSHIFT), but the link target and BibTeX point to `2610.17221`. | Public preprint |
+| Local repository | `d:\Workspaces\github\geometric-deep-learning-cfd`, branch `main` at `8e37387`, clean worktree prior to this event. Legacy root modules (`model.py`, `dataset.py`, `physics.py`, `invariance.py`, `benchmarks/transolver/`) inspected read-only and left untouched. | Local repo |
+
+### Verified facts from primary sources
+
+1. **Physics and numerical isolation across levels `00`..`10` (source-verified in `pipeline.py`, `config_mf_dataset*.yaml`, `simulation_generator.py`, `fvSchemes`, `fvSolution`):**
+   - **What changes across levels:** ONLY 6 structured C-grid `blockMesh` spacing/grading controls change, via geometric interpolation `v(t) = v_coarse * (v_fine / v_coarse)^t` with `t = (i/10)^2.3`:
+     - `y_h`: `2.0e-5 -> 2.0e-6` m (first wall-normal cell height)
+     - `y_hd`: `7.0e-3 -> 1.0e-4` m (wake centerline first cell height)
+     - `x_h`: `1.5e-3 -> 1.0e-5` m (leading-edge chordwise spacing)
+     - `y_exp`: `1.28 -> 1.075`, `x_exp`: `1.28 -> 1.025`, `x_expd`: `1.30 -> 1.075`
+   - **What stays constant across all 11 levels of a case:**
+     - Solver: OpenFOAM v2506 `simpleFoam` (steady incompressible 2D RANS, 16 MPI ranks), SIMPLEC (`consistent yes`), 3 non-orthogonal correctors, under-relaxation `p=0.3`, `U/k/omega=0.7`, PCG/DIC for `p` (`tol 1e-6`, `relTol 0`), PBiCGStab/DILU for `U/k/omega` (`tol 1e-8`, `relTol 0`).
+     - Turbulence model & wall treatment: Menter `kOmegaSST` (overwrites template `SpalartAllmaras`); low-Re / wall-resolved BCs (`noSlip` U, `zeroGradient` p, `k=0`, `nutLowReWallFunction`, `omegaWallFunction` initialized with `6*nu/(0.075*y_h^2)`). Flat-plate cell-center `y+` estimate is `0.81-2.24` at level `00` down to `0.08-0.22` at level `10`.
+     - Fluid & geometry: unit chord `c=1.0` m, leading edge `(0,0)`, trailing edge `(1,0)` (unrotated; inflow rotated by AoA), far-field radius `200c`, `rho=1.183931 kg/m^3`, `nu=1.549815e-5 m^2/s` (paper prose cites `1.56e-5`), `Re in [2.007e6, 5.996e6]`, `AoA in [-4.990, +14.628]` deg, 774 NACA 4-digit + 853 NACA 5-digit cases.
+     - Fixed iteration budget (early stopping disabled via `residualControl 0`): 20,000 iterations for `|AoA| <= 10` deg, 40,000 for `|AoA| > 10` deg.
+   - **Implication for primary claim:** Multi-fidelity Airfoil genuinely isolates mesh-discretization changes (with independently solved CFD fields) rather than confounding with turbulence-model or high-Re wall-function switches.
+
+2. **Empirical mesh sizes and HDF5 blob sizes (`metadata.csv` + HF blob API across all 17,897 files):**
+   - `00`: mean `7,581` nodes (`5,200-10,384`), mean `1.47 MB/file` (`2.39 GB` all 1,627 cases)
+   - `05`: mean `10,783` nodes (`7,852-14,705`), mean `2.08 MB/file` (`3.39 GB`)
+   - `07`: mean `18,027` nodes (`13,714-22,938`), mean `3.47 MB/file` (`5.65 GB`)
+   - `08`: mean `27,433` nodes (`21,279-34,965`), mean `5.28 MB/file` (`8.59 GB`)
+   - `09`: mean `52,079` nodes (`41,408-64,682`), mean `10.01 MB/file` (`16.28 GB`)
+   - `10`: mean `180,059` nodes (`150,860-212,218`), mean `34.57 MB/file` (`56.24 GB`)
+   - Mean total per case across all 11 levels: `65.90 MB`.
+
+3. **HDF5 schema (verified from `postprocessing_parallel.py` and `airfoil.py`; binary verification pending Step 2):**
+   - `data/fields`: `float64 (N, 13)` = `coords(0:2)`, `u_in(2:4)`, `sdf(4:5)`, `normals(5:7)`, `on_surface(7:8)`, `u(8:10)`, `p(10:11)`, `wss(11:13)`.
+   - `channels/<name>`: `int64` index vectors.
+   - `cond/fidelity_raw`: `float64` scalar `i / 10.0`.
+   - `mesh/connectivity`: `int32 (T, 3)`; `data/edge_index`: `int64 (2, 2E)`.
+   - Surface force arrays: `mesh/aero_line_connectivity (S,2)`, `mesh/aero_line_length (S,)`, `mesh/aero_line_normals (S,2)`, `mesh/aero_to_internal (A,)`.
+   - Reference forces: `reference/cd_openfoam`, `reference/cl_openfoam` (`float64` scalars); attrs `metadata_json`, `coeff_ref_json`, `vtk_internal_path`.
+   - Pressure `p` and wall shear `wss` are kinematic (`m^2/s^2`, `pRef=0`). Force integration in `airfoil_utils.py` uses `F_p = rho * sum(p_seg * n_seg * l_seg)` and `F_v = rho * sum((-wss_seg) * l_seg)`, where `rho` cancels against `0.5 * rho * U_inf^2`.
+
+4. **Upstream Transolver baseline & prior-art boundary (`transolver.py`, `configs/*/airfoil.yaml`, `loss.py`, `trainer.py`, `airfoil_utils.py`):**
+   - Adapted from `thuml/Transolver` (Wu et al., `arXiv:2402.02366`), not Transolver++, no `unified_pos`.
+   - Config: `num_layers=12`, `transolver_base=256`, `num_heads=8`, `slice_base=256` per head, `mlp_ratio=4`, `cond_dim=16`, SiLU, LayerNorm, dropout `0`. Separate 128-dim sin/cos coordinate encoder (`scale=1000`) and 128-dim sin/cos `fidelity_raw` encoder (`scale=1000`) with DiT-style per-block AdaLN modulation.
+   - Inputs: coords `(x,y)` + 6 node features `[u_in_x, u_in_y, sdf, normal_x, normal_y, on_surface]` + scalar `fidelity_raw`. Targets: 5 channels `[u_x, u_y, p, wss_x, wss_y]`.
+   - Training: random uniform subsampling `min(N, 32000)` nodes per case per step (sorted back), `batch_size=2`, AdamW (`wd=1e-8`) + OneCycleLR (`max_lr=3e-4`), 100,000 steps; unweighted per-channel relative L2 loss summing volume `(u_x, u_y, p)` mean and wall `(p, wss_x, wss_y)` mean. Full-mesh validation/test.
+   - **Prior art verified:** Paper compares HF-only vs mixed-fidelity training evaluated at level `10` only. No published experiment evaluates a single-level-trained airfoil Transolver across multiple independently solved test mesh levels with separated accuracy, cross-mesh consistency and CFD-reference difference metrics. No pretrained checkpoints are released in the repo.
+
+### Anomalies, discrepancies and observed data-quality risks
+
+1. **Critical data-quality bug in `metadata.csv` (verified):** `filter_metadata.py` checks `cd_rel_amp <= 0.05` ONLY on level `10` and `rel_l2_error <= 0.4` ONLY on level `00`. Consequently, intermediate levels can diverge while remaining `is_clean=True`:
+   - 3 catastrophically diverged runs: `00260/09` (`Cd=-1.396`, mean `rel_l2=13.65`), `00616/09` (`Cd=-1.701`, `rel_l2=12.18`), `01343/08` (`Cd=-1.875`, `rel_l2=6.74`).
+   - 4 additional negative-`Cd` intermediate runs: `00204/08`, `00628/06`, `01152/08`, `01346/08`.
+2. **Non-monotonic node counts (verified):** `1,341 / 1,627` cases (82.4%) have at least one step `N(i+1) < N(i)` (especially `01 -> 02`, 56.8% of cases) due to flat `(i/10)^2.3` at low indices and integer truncation in `blockMesh` grading.
+3. **Upstream split geometry overlap (verified):** Upstream 80/10/10 `sample_id` split (`1,301 / 163 / 163`) puts 91/163 test cases on NACA tags also present in train-eligible cases.
+4. **Large `rel_l2_error_wss` in `metadata.csv` (verified anomaly, suspected cause):** Median `rel_l2_error_wss` is `0.8906` at level `00` and `0.5878` at level `09`, vs ~`0.1013` for 3-field volume (`u_x, u_y, p`). Suspected cause: `postprocessing_parallel_error_calculation.py` uses 3D VTK probing (`ref.sample(cand)`) where `wss` is zero off-wall, causing probe smearing across shifted coarse boundary nodes. Must be checked directly on HDF5 surface arrays in Step 2-6.
+5. **Minor source discrepancies (verified):** `rel_residual` column is 100% blank; HF README states `x in [-2.6, 4.7], y in [-2.0, 1.9]` while writer uses `clip_box((-2, 4, -1.5, 1.5, 0, 1), crinkle=True)` (so outer extent can vary slightly by mesh coarseness); paper prose says `nu=1.56e-5` vs actual `1.549815e-5`; paper Appendix I.1-I.2 prose simplifies normalization and loss relative to actual code.
+
+### Unresolved questions to verify in Stage 1 Steps 2-6 (small pilot HDF5 download)
+
+- Actual OpenFOAM `yplus_min/avg/max` inside HDF5 `metadata_json` across separated levels.
+- Exact surface node counts (`sum(on_surface)` vs `len(aero_line_connectivity)`) and whether `U_x == 0.0` ever flags non-wall nodes.
+- Realized crinkled bounding box across coarse vs medium vs fine levels (to define the exact shared physical evaluation domain).
+- Whether `wss` is non-zero strictly on `on_surface == 1`, and true surface arc-length `wss` agreement between levels vs the inflated 3D-probed `rel_l2_error_wss`.
+- Exact ground-truth reintegration error comparing `airfoil_utils.py` polyline force integration on ground-truth HDF5 fields against `reference/{cd,cl}_openfoam` across coarse/medium/fine levels.
+
+### Workspace actions executed
+
+- Created isolated folder hierarchy under `research/transolver-mesh-robustness/`:
+  - Python families: `src/data/`, `src/models/`, `src/physics/`, `src/train/`, `src/eval/`, `scripts/`, `tests/`
+  - Configs & gitignored storage: `configs/`, `datasets/`, `artifacts/`
+- Updated `.gitignore` to ignore `research/transolver-mesh-robustness/datasets/` and `research/transolver-mesh-robustness/artifacts/`.
+- Legacy root code and files remain untouched.
+
+### Decisions
+
+| ID | Decision | Rationale and alternatives | Scope / revisit condition |
+| --- | --- | --- | --- |
+| D009 | Isolate all new research code, configs, datasets and artifacts in separated folders under `research/transolver-mesh-robustness/` (`src/{data,models,physics,train,eval}`, `scripts`, `tests`, `configs`, gitignored `datasets` and `artifacts`) | Meets user requirement for separated folders by Python family and dataset while keeping legacy root code untouched per D001 and PLAN §5. Rejected mixing new modules into root or legacy `benchmarks/`. | All new project files; revisit only if repo packaging requires a top-level package later |
+| D010 | Separate mesh-transfer evaluation from fidelity conditioning: hold conditioning fixed at the training level (or omit fidelity conditioning for single-level training) in the primary cross-mesh study | Upstream Transolver injects `cond/fidelity_raw` via DiT AdaLN; changing that scalar on test meshes would confound unseen mesh resolution with an unseen conditioning token. Changing conditioning is a separate experiment if ever tested. | Primary Stage 4-5 baseline protocol; revisit only as an explicitly labeled secondary ablation |
+| D011 | Screen all selected levels for CFD sanity (`cd_openfoam > 0`, bounded per-level `rel_l2_error`, finite fields) rather than trusting `is_clean=True` alone, and group Stage 3 splits by NACA geometry identity | `metadata.csv` audit proved 7 intermediate-level runs have negative/diverged `Cd` despite `is_clean=True`, and upstream splits leak NACA shapes across train/test. | All dataset selection and splitting in Stages 1-8; freeze exact screening thresholds in Stage 3 |
+
+### Next exact action
+
+Stage 1 Step 2: select 3-4 clean pilot cases (covering NACA 4-digit and 5-digit shapes, low/high Re, and moderate/high AoA) and 4 separated levels (e.g., `00`, `05`, `08`, `10`, ~130-180 MB total), download only those named HDF5 files and `metadata.csv` at pinned revision `bd26bb81374b828cc35bc5b18a1bd5165148c9f3` into `research/transolver-mesh-robustness/datasets/`, record checksums/bytes, and verify binary arrays, `y+`, crinkled domains, surface `wss`, and ground-truth force reintegration (Stage 1 Steps 3-6).
+
+## 2026-12-23 09:05 +05:30 - E004: Stage 1 Steps 2-6 pilot download, binary/physics/force audit and Stage 1 gate PASS
+
+**Type:** data download, implementation, binary data audit and stage gate review.
+**Stage and linked decisions:** Stage 1 Steps 2-6; establishes D012, D013.
+
+### Question and why this action
+
+After user approval to proceed, execute Stage 1 Steps 2-6: implement modular
+`src/data/` and `src/physics/` packages, download a small pinned pilot subset
+(4 diverse cases x 4 separated levels), verify binary HDF5 arrays, `y+`,
+crinkled domain bounds, triangle quadrature, wall-aligned `wss` errors, and
+ground-truth force reintegration against OpenFOAM references.
+
+### Inputs, downloads and provenance
+
+- Dataset pin: `psetinek/multi-fidelity-airfoil`, revision `bd26bb81374b828cc35bc5b18a1bd5165148c9f3`.
+- Full screening of `metadata.csv` (17,897 rows = 1,627 cases x 11 levels):
+  **1,620 cases passed**, **7 cases excluded** for negative `cd_openfoam` on
+  intermediate levels (`00204`, `00260`, `00616`, `00628`, `01152`, `01343`,
+  `01346`; 3 of these also had `rel_l2_error > 1.0`).
+- Selected 4 diverse pilot cases x levels `("00", "05", "08", "10")` (16 HDF5
+  files = `175,706,200` bytes; 17 files including `metadata.csv` = `180,670,873` bytes):
+  - `00829` (`mf_dataset828_naca1211_re2_591e6_aoam3p38`): NACA 1211, Re `2.591e6`, AoA `-3.385°`, 20k iters
+  - `00560` (`mf_dataset559_naca3319_re4_004e6_aoa4p13`): NACA 3319, Re `4.004e6`, AoA `+4.129°`, 20k iters
+  - `00410` (`mf_dataset409_naca17014_re5_365e6_aoa3p99`): NACA 17014, Re `5.365e6`, AoA `+3.991°`, 20k iters
+  - `01875` (`mf_dataset_2_874_naca23114_re3_876e6_aoa11p04`): NACA 23114, Re `3.876e6`, AoA `+11.038°`, 40k iters
+- SHA-256 manifest: `research/transolver-mesh-robustness/configs/stage1_pilot_manifest.json`.
+- New Python modules and tests:
+  - `src/__init__.py`, `src/data/__init__.py`, `src/data/download.py`, `src/data/hdf5_io.py`
+  - `src/physics/__init__.py`, `src/physics/quadrature.py`, `src/physics/forces.py`
+  - `scripts/stage1_download_pilot.py`, `scripts/stage1_audit_pilot.py`
+  - `tests/test_physics.py`, `tests/test_data_io.py`
+
+### Commands executed and verification outcomes
+
+From `D:\Workspaces\github\geometric-deep-learning-cfd` (all final exit codes `0`):
+- `uv run python research\transolver-mesh-robustness\scripts\stage1_download_pilot.py` -> exit `0` (17 files verified)
+- `uv run python research\transolver-mesh-robustness\scripts\stage1_audit_pilot.py` -> exit `0` (JSON + 4 PNGs written)
+- `uv run ruff check --fix` and `uv run ruff format` on all created Python files -> exit `0` (initial Ruff call failed with exit `2` due to an invalid cache option, fixed before final pass)
+- `uv run ty check --extra-search-path research\transolver-mesh-robustness\src ...` on all created Python files -> exit `0` (0 diagnostics)
+- `$env:PYTHONPATH = '...'; uv run --with pytest pytest -v research\transolver-mesh-robustness\tests` -> exit `0` (**7 passed**, including real-pilot HDF5 test)
+
+### Observed evidence (`artifacts/stage1_audit/stage1_audit_report.json` & 4 PNGs)
+
+1. **Binary schema & surface mapping (16/16 files):** Exact 18-dataset HDF5 schema matched; zero NaN/Inf. `sum(on_surface > 0.5) == len(aero_to_internal) == len(aero_line_connectivity)` in all 16 files (`132`–`1,061` surface nodes), with **zero** symmetric difference between `on_surface` and `aero_to_internal`. Wall `sdf == 0.0` exactly; minimum off-wall `sdf = 1.467e-6`. Off-wall `wss == 0.0` identically.
+2. **Domain extent, body completeness & triangle quadrature:** Realized bounding-box intersection across all 16 files is `x in [-2.1581, 4.2258]`, `y in [-1.6158, 1.6141]` (bounding-box intersection; exact crinkled polygon overlap will be respected when building common evaluation grids). All 16 airfoils form complete closed unclipped wall loops (perimeters `2.0349–2.0887`). All `1,811,838` triangles across the 16 files are clockwise with zero degenerate triangles; fluid areas (`19.2033–23.3067`) are reproduced by nonnegative nodal area weights within `7.11e-15`.
+3. **Solver metadata & `y+`:** All 16 HDF5 `metadata_json` attributes confirm incompressible `kOmegaSST` and matching configured/executed iteration budgets (`20,000` for `00829/00560/00410`; `40,000` for `01875`). Mean `y+` drops monotonically from `0.953–1.746` at level `00` to `0.127–0.220` at level `10`.
+4. **Resolution of the `metadata.csv` `rel_l2_error_wss` anomaly:** Wall-aligned arc-length interpolation onto level `10` yields `p` rel L2 `0.292–3.792%` (vs `0.298–3.302%` in CSV) and `wss` magnitude rel L2 **`4.677–16.097%`** (vector `4.705–16.119%`), compared to **`54.854–87.574%`** in `metadata.csv` (`4.83–16.83x` smaller). Combined with exact off-wall zeros in `wss`, this confirms the CSV `rel_l2_error_wss` is inflated by 3D volume VTK probing across slightly shifted coarse walls and must NOT be used as a surface error metric.
+5. **Ground-truth force reintegration (Step 6):** `normal_sign=+1.0, wss_sign=-1.0` gives the closest joint `Cd`/`Cl` match in 16/16 files (stored VTK normals point into the body). Gauge invariance holds to `<= 7.24e-10` (`Cd`) and `<= 6.81e-9` (`Cl`). At level `10`, max absolute error vs `reference/{cd,cl}_openfoam` is `1.24e-5` (`Cd`) and `3.75e-5` (`Cl`). On coarser meshes (`00`..`08`), reintegrated `Cd` is systematically higher by `3.10e-6` to `1.259e-3` (`0.033–7.98%`), shrinking monotonically with refinement — consistent with nodal polyline endpoint averaging vs OpenFOAM wall-face integration. Viscous drag accounts for ~50–75% of total drag at low/moderate AoA.
+6. **Saved artifacts:** `artifacts/stage1_audit/stage1_audit_report.json`, `native_meshes_01875.png`, `reference_fields_00560.png`, `surface_curves_all_pilots.png`, `force_reintegration_audit.png`.
+
+### Stage 1 gate evaluation
+
+**PASS.** Paired multi-mesh data, kinematic units, surface/volume masks, triangle quadrature, and force conventions are verified on binary HDF5 files. Limitations explicitly carried forward: (i) HDF5 `metadata_json` does not serialize raw OpenFOAM `fvSchemes`/`fvSolution`/`0/` files, so matched schemes and wall-function settings are established from the pinned upstream generator code (`f5a5f771...`) rather than per-HDF5 solver dumps; (ii) coarse-mesh nodal polyline reintegration has a known, monotonically shrinking `Cd` discretization bias relative to OpenFOAM face forces (up to `1.26e-3` at level `00`), so model load predictions on each mesh level must be compared against both OpenFOAM references and reintegrated ground-truth forces on that mesh.
+
+### Decisions
+
+| ID | Decision | Rationale and alternatives | Scope / revisit condition |
+| --- | --- | --- | --- |
+| D012 | Permanently exclude pilot cases `00829`, `00560`, `00410`, `01875` from the confirmatory test partition | Enforces PLAN Stage 1/3 anti-leakage rule because these 4 cases were inspected during audit and visualization. | Stage 3 split manifest; permanent |
+| D013 | Use wall-aligned arc-length metrics for cross-level surface `p`/`wss` comparisons, and report model `Cd`/`Cl` against both OpenFOAM `reference/{cd,cl}_openfoam` and nodal-reintegrated ground-truth forces on the same mesh | Resolves the `metadata.csv` 3D-probe `wss` artifact (`4.8-16.8x` inflation) and separates model error from coarse-mesh polyline-vs-face integration residual (`<= 1.26e-3` at level `00`, `<= 1.24e-5` at level `10`). | Stages 3-8 evaluation protocol |
+
+### Next exact action
+
+Stage 2: measure local hardware (CPU, GPU, VRAM, RAM, disk, PyTorch/CUDA versions), implement the minimal validated Transolver baseline loader/model path under `src/models/` and `src/train/`, benchmark memory and timing across candidate levels on the 4 pilot cases, and propose a bounded reduced-study budget and 3 separated levels before any larger downloads or training runs.
+
+## 2026-12-23 09:24 +05:30 - E005: Stage 2 hardware probe, baseline implementation, unexpected system restart, VRAM safety remedy and measured resource budget
+
+**Type:** implementation, failure/interruption diagnosis, GPU benchmark and stage-gate proposal.
+**Stage and linked decisions:** Stage 2; establishes D014, D015.
+
+### Question and why this action
+
+Measure real local hardware, VRAM, latency, and storage costs for the upstream-faithful
+Transolver baseline on the 4 pilot cases before downloading a larger subset or
+freezing the 3 separated mesh levels and training budget.
+
+### Measured hardware & software (`artifacts/stage2_budget/hardware_env.json`)
+
+- **OS / Python:** Windows 11 (`10.0.26200`), Python `3.13.14`
+- **CPU / RAM / Disk:** Intel Core Ultra 9 285HX (24 logical cores), `63.43 GB` RAM (`39.17 GB` available), `516.31 GB` free on `D:`
+- **GPU / CUDA / PyTorch:** NVIDIA RTX PRO 4000 Blackwell Generation Laptop GPU (`15.92 GiB` VRAM total, `~14.6 GiB` free, compute capability `12.0`, `bf16=True`), PyTorch `2.14.1+cu130`, CUDA `13.0`, cuDNN `92400`
+
+### Implemented modules & provenance
+
+- `src/models/transolver.py` (`AirfoilTransolver`, `TransolverConfig`): MIT-credited adaptation of `psetinek/multi-fidelity-neural-surrogates@f5a5f77111aabb11cf93dbebbf87bf0d4d98742c` (`num_layers=12`, `hidden_dim=256`, `num_heads=8`, `slice_num=256`, `mlp_ratio=4`, `cond_dim=16`, `9,298,869` trainable params with `use_fidelity_cond=True`, `8,976,229` with `False`), with strict padding masking and block-level `gradient_checkpointing` (`use_reentrant=False`).
+- `src/data/normalization.py` (`AirfoilNormalizer`), `src/data/dataset.py` (`AirfoilMeshDataset`, `collate_airfoil_batch`), `src/train/losses.py` (`AirfoilRelL2Loss`).
+- `scripts/stage2_benchmark.py`, `tests/test_models.py`, `tests/test_normalization_and_loss.py`.
+
+### Interruption & root-cause remedy
+
+- **Observed failure:** During the initial run of `stage2_benchmark.py`, the host system unexpectedly restarted right after completing level `05` (`11,702` nodes) un-checkpointed training (`12.02 GiB` `fp32 bs=2`, `9.22 GiB` `bf16 bs=2`) and entering level `08` (`28,940` nodes) `fp32 bs=1` without gradient checkpointing.
+- **Post-restart integrity check:** All 16 pilot HDF5 files matched their SHA-256 checksums (`16/16 OK`), all 17 existing unit tests passed, and `stage2_benchmark_report.json` was intact with `"status": "running"`.
+- **Suspected cause:** Un-checkpointed level `08` `fp32 bs=1` scales linearly to `~15.25 GiB` (`0.527 GiB / 1k nodes`), exceeding `14.59 GiB` free VRAM and triggering Windows WDDM VRAM thrashing / GPU driver reset.
+- **Remedy & verification:** Added `torch.cuda.set_per_process_memory_fraction(0.80)` (`12.74 GiB` hard cap) at startup, skipped un-checkpointed configs whose linear VRAM estimate exceeds `12 GiB` (logged as `skipped_vram_safety`), and wired block-level `gradient_checkpointing=True` (verified mathematically identical to un-checkpointed backprop to `< 1e-5` on outputs and parameter gradients in `tests/test_models.py`). Re-ran `stage2_benchmark.py` to clean completion (`exit 0`, `"status": "completed"`).
+
+### Observed benchmark evidence (`artifacts/stage2_budget/stage2_benchmark_report.json`)
+
+- **Full-mesh inference (`no_grad`, `bs=1`) — fits ALL levels without subsampling:**
+  - `00` (`7,878` nodes): `34.2 ms / 0.23 GiB` (`fp32`), `23.9 ms / 0.23 GiB` (`bf16`)
+  - `05` (`11,702` nodes): `52.2 ms / 0.31 GiB` (`fp32`), `35.2 ms / 0.30 GiB` (`bf16`)
+  - `08` (`28,940` nodes): `126.4 ms / 0.65 GiB` (`fp32`), `91.1 ms / 0.62 GiB` (`bf16`)
+  - `09` (`64,682` nodes, synthetic worst-case): `278.7 ms / 1.37 GiB` (`fp32`), `189.9 ms / 1.29 GiB` (`bf16`)
+  - `10` (`186,967` nodes): `813.6 ms / 3.83 GiB` (`fp32`), `602.9 ms / 3.58 GiB` (`bf16`)
+- **Full-mesh training (`bs=2`, `bf16`, `gradient_checkpointing=True`) — no node subsampling required:**
+  - `05` (`11,702` nodes): `333.4 ms/step`, `1.53 GiB` VRAM (`ckpt=False`: `254.1 ms/step`, `9.22 GiB`)
+  - `07` proxy (`18,027` nodes): `530.6 ms/step`, `2.27 GiB` VRAM
+  - `08` (`28,940` nodes): `819.5 ms/step`, `3.53 GiB` VRAM (`fp32`: `1063.0 ms/step`, `3.85 GiB`)
+- **20-step pilot check (`level 08`, `bf16`, `bs=2`, `ckpt=True`):** PASSED. Loss fell `1.9128 -> 1.7464` (`-8.70%`), all gradients finite (`L2 0.061-0.704`), peak VRAM `3.53 GiB`, checkpoint reload (`pilot_check.pt`, `111.9 MB`) exact (`|val_before - val_after| = 0.0`).
+- **Reduced-study extrapolations (NOT completed runs; `96 train / 16 val / 40 test = 152 cases`, `1.25x` headroom):**
+  - `(00, 05, 08)` train on `05`: `0.69 GB` download (264 files), `10k steps ≈ 53 min` (`ckpt=False`) / `70 min` (`ckpt=True`), `20k steps ≈ 106–139 min`. Caveat: `00 -> 05` is only `1.4x` node ratio.
+  - `(00, 07, 09)` train on `07`: `1.17 GB` download (264 files), `10k steps ≈ 111 min` (`1.84 h`), `20k steps ≈ 221 min` (`3.69 h`) at `2.27 GiB` VRAM. Clean `2.4x -> 2.9x` geometric node separation (`7.6k / 18.0k / 52.1k`).
+  - `(00, 08, 10)` train on `08`: `2.82 GB` download (264 files), `10k steps ≈ 171 min` (`2.85 h`), `20k steps ≈ 342 min` (`5.69 h`) at `3.53 GiB` VRAM. Widest `3.6x -> 6.6x` separation (`7.6k / 27.4k / 180.1k`).
+
+### Verification commands (all exit `0`)
+
+- `uv run python research\transolver-mesh-robustness\scripts\stage2_benchmark.py` -> exit `0`
+- `uv run ruff check --fix` & `uv run ruff format` on all modified files -> exit `0`
+- `uv run ty check --extra-search-path research\transolver-mesh-robustness\src ...` -> exit `0`
+- `PYTHONPATH=research\transolver-mesh-robustness\src uv run --with pytest pytest -v research\transolver-mesh-robustness\tests` -> **18 passed**, exit `0`
+
+### Decisions
+
+| ID | Decision | Rationale and alternatives | Scope / revisit condition |
+| --- | --- | --- | --- |
+| D014 | Enforce `torch.cuda.set_per_process_memory_fraction(0.80)` (`~12.7 GiB` cap) and use `bf16` autocast + `gradient_checkpointing=True` for training on the local Windows laptop GPU | Prevents WDDM VRAM thrashing/restarts observed on un-checkpointed level `08`; `gradient_checkpointing=True` is mathematically identical (`< 1e-5` verified) and cuts training VRAM by ~6x, allowing full-mesh training with zero node subsampling. | All local GPU training scripts; revisit only if hardware changes |
+| D015 | Propose `(00, 07, 09)` (train on `07`, `96/16/40` cases, `10k-20k` steps) as the recommended primary triplet for user sign-off, with `(00, 08, 10)` as the wider/slower alternative | Balances clean geometric mesh separation (`7.6k / 18.0k / 52.1k`, ~`2.4x` and `2.9x`), modest storage (`1.17 GB`), low VRAM (`2.27 GiB`), and ~1.8-3.7 h single-seed training; avoids the small `1.4x` gap of `00->05`. | Pending user Stage 2 Gate approval |
+
+### Next exact action
+
+Obtain user approval on the Stage 2 Gate (3-level triplet, `96/16/40` split scale, and training step budget), then proceed to Stage 3 (deterministic NACA-grouped split manifest, subset download, and frozen `src/eval/` protocol).
+
+## 2026-12-23 09:45 +05:30 - E006: Stage 2 Gate sign-off, Stage 3 NACA-grouped split, 264-file download and frozen evaluation protocol (Stage 3 PASS)
+
+**Type:** split construction, data download, evaluation implementation and stage gate review.
+**Stage and linked decisions:** Stage 2 Gate -> Stage 3 PASS; establishes D016.
+
+### User Stage 2 Gate sign-off
+
+- Approved triplet: **`("00", "07", "09")`** (`Coarse = 00`, `Medium/Train = 07`, `Finer = 09`).
+- Approved split scale: **`96 train / 16 val / 40 test = 152 physical cases`**.
+- Approved baseline training budget: **`10,000` optimizer steps** (`~208` full-mesh epochs at `bs=2`, `bf16`, `gradient_checkpointing=True`, `~1.8 h` estimated, `~2.27 GiB` VRAM).
+
+### Split construction & subset download (`configs/stage3_split_manifest.json`)
+
+- Implemented `src/data/splits.py`, `scripts/stage3_build_split_and_download.py`, and `tests/test_splits.py`.
+- Deterministic split (`split_seed = 202603`) selected **152 distinct NACA shapes** from 999 eligible clean shapes (1 case per distinct `naca_code`), guaranteeing **zero case overlap, zero NACA-shape overlap, and zero pilot case/shape overlap** across `train`, `val`, and `test`:
+  - `train`: 96 cases (46 4-digit / 50 5-digit), `Re 2.02-5.83M`, `AoA -4.54°..+13.99°`, `14` high-AoA (`>10°`).
+  - `val`: 16 cases (8 / 8), `Re 2.35-5.80M`, `AoA -4.47°..+11.96°`, `3` high-AoA.
+  - `test`: 40 cases (19 / 21), `Re 2.25-5.99M`, `AoA -4.61°..+13.49°`, `5` high-AoA.
+- Downloaded and verified **264 / 264 HDF5 files** (`96 x {07}` + `56 x {00, 07, 09}` = `1,167,122,328` bytes = `1.167 GB`) at pinned rev `bd26bb81374b828cc35bc5b18a1bd5165148c9f3`. Every file opened cleanly via `load_airfoil_hdf5` with zero NaN/Inf, matching `on_surface` vs `aero_to_internal`, and valid `reference/{cd,cl}_openfoam`. Cached rerun reproduced `configs/stage3_split_manifest.json` byte-for-byte.
+
+### Evaluation suite & frozen protocol (`src/eval/`, `configs/stage3_eval_protocol.json`)
+
+- Implemented `src/eval/remapping.py` (CCW triangle orientation enforcement, native-triangulation `LinearTriInterpolator` onto `240x120` common fluid grid `[-1.9, 3.9] x [-1.4, 1.4]` masking exterior & airfoil hole, periodic surface arc-length interpolation onto `512` uniform points, and round-trip error diagnostics) and `src/eval/metrics.py` (fixed chord-scaled region masks `near_wall`, `wake`, `far_field`, Metric A native accuracy + loads, Metric B/C common-domain pairwise comparisons, and case-level aggregation).
+- Real-pilot remapping & Metric C calibration on `00560`:
+  - Identity remapping (`00560/00`): `100%` valid fraction, volume max abs err `1.455e-11` (`rel_l2 = 1.644e-15`), surface max abs err `0.0`.
+  - CFD reference differences (Metric C, `28,573-28,574` shared fluid points): `00 vs 08`: `vol_rel_l2 = 1.709%`, `surf_rel_l2 = 1.651%`, `|dCd| = 9.46e-4`, `|dCl| = 1.16e-2`; `08 vs 10`: `vol_rel_l2 = 0.363%`, `surf_rel_l2 = 0.381%`, `|dCd| = 1.27e-4`, `|dCl| = 1.73e-3`.
+- Froze complete protocol in `configs/stage3_eval_protocol.json`.
+
+### Verification commands (all exit `0`)
+
+- `uv run python research\transolver-mesh-robustness\scripts\stage3_build_split_and_download.py` -> exit `0` (264/264 verified; cached rerun byte-identical)
+- `uv run ruff check --fix` & `uv run ruff format` on all Stage 3 files -> exit `0`
+- `uv run ty check --extra-search-path research\transolver-mesh-robustness\src ...` -> exit `0`
+- `PYTHONPATH=research\transolver-mesh-robustness\src uv run --with pytest pytest -v research\transolver-mesh-robustness\tests` -> **34 passed in 23.92s**, exit `0`
+
+### Stage 3 gate evaluation
+
+**PASS.** Zero case leakage, zero NACA-shape leakage, pilot cases/shapes permanently excluded, all 264 HDF5 files verified with SHA-256 checksums, normalization rule frozen to train level `07` only, and A/B/C metrics + tolerances frozen before training.
+
+### Decisions
+
+| ID | Decision | Rationale and alternatives | Scope / revisit condition |
+| --- | --- | --- | --- |
+| D016 | Freeze Stage 3 split (`split_seed=202603`, `96/16/40` across `152` distinct NACA shapes, triplet `(00, 07, 09)`, train level `07`, fixed conditioning `0.7`) and evaluation protocol (`configs/stage3_eval_protocol.json`) | Locks all data partitions, common query grids, physical masks, and primary/secondary metrics before any model training or candidate selection per PLAN Stage 3 Gate. | Stages 4-7; revisit only with explicit journal amendment and fresh holdout |
+
+### Next exact action
+
+Stage 4: implement `src/train/trainer.py` (with resume-safe periodic checkpointing, `OneCycleLR`, validation every 500 steps, best-val checkpoint selection, and machine-readable run record) and `scripts/stage4_train_baseline.py`, verify with unit tests, and execute the 10,000-step baseline training run on level `07` (`~1.8 h` estimated, `~2.27 GiB` VRAM).
 
 ## Templates for future entries - not executed events
 
