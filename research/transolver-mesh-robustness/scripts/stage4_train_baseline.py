@@ -56,6 +56,13 @@ def main() -> int:
     parser.add_argument(
         "--out-dir", type=Path, help="Override artifacts/stage4_baseline/<run_id>"
     )
+    parser.add_argument(
+        "--use-area-quadrature",
+        action="store_true",
+        default=defaults.use_area_quadrature,
+        help="Use normalized nodal areas in slice attention.",
+    )
+    parser.add_argument("--quadrature-eps", type=float, default=defaults.quadrature_eps)
     args = parser.parse_args()
 
     manifest, manifest_hash = _read_config("stage3_split_manifest.json")
@@ -119,6 +126,8 @@ def main() -> int:
         total_steps=args.total_steps,
         eval_every=args.eval_every,
         log_every=args.log_every,
+        use_area_quadrature=args.use_area_quadrature,
+        quadrature_eps=args.quadrature_eps,
     )
     out_dir = args.out_dir or ROOT / "artifacts" / "stage4_baseline" / config.run_id
     print(

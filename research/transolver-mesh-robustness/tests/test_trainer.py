@@ -1,6 +1,8 @@
 """Exercise the full trainer lifecycle on small variable-size CPU meshes."""
 
 import json
+import subprocess
+import sys
 from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
@@ -10,7 +12,7 @@ import pytest
 import torch
 from data.hdf5_io import AirfoilSample
 from data.normalization import AirfoilNormalizer
-from models.transolver import TransolverConfig
+from models.transolver import AirfoilTransolver, TransolverConfig
 
 from train import TrainConfig, run_training, trainer
 
@@ -31,7 +33,7 @@ def _sample(sample_id: str, nodes: int, offset: float) -> AirfoilSample:
         sample_id=sample_id,
         fidelity_id="07",
         fidelity_raw=0.25,  # Training and validation must use fixed conditioning.
-        coords=np.column_stack((x + offset, x / 2)),
+        coords=np.column_stack((x + offset, x % 2)),
         u_in=np.column_stack((x + 2, x + 3)),
         sdf=(x + 1)[:, None],
         normals=np.column_stack((np.zeros_like(x), np.ones_like(x))),
@@ -39,7 +41,7 @@ def _sample(sample_id: str, nodes: int, offset: float) -> AirfoilSample:
         u=np.column_stack((x + 10 + offset, -x - 3)),
         p=(3 * x + 20)[:, None],
         wss=np.column_stack((x + 1, x - 2)),
-        connectivity=np.empty((0, 3), dtype=np.int64),
+        connectivity=np.arange(nodes - 2, dtype=np.int64)[:, None] + np.arange(3),
         aero_line_connectivity=np.empty((0, 2), dtype=np.int64),
         aero_line_length=np.empty(0),
         aero_line_normals=np.empty((0, 2)),
@@ -86,6 +88,56 @@ def _history(path: Path) -> list[dict]:
         json.loads(line)
         for line in (path / "history.jsonl").read_text(encoding="utf-8").splitlines()
     ]
+
+
+def test_stage4_cli_exposes_quadrature_arguments() -> None:
+    script = (
+        Path(__file__).resolve().parents[1] / "scripts" / "stage4_train_baseline.py"
+    )
+    result = subprocess.run(
+        [sys.executable, str(script), "--help"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "--use-area-quadrature" in result.stdout
+    assert "--quadrature-eps" in result.stdout
+
+
+def test_training_and_validation_forward_weights_with_quadrature(
+    tmp_path, samples, config, model_config
+):
+    train, val = samples
+    config = replace(config, use_area_quadrature=True, quadrature_eps=1e-12)
+    forward = AirfoilTransolver.forward
+    modes = set()
+
+    def spy_forward(self, coords, features, node_mask, fidelity, *, node_weights):
+        assert node_weights.dtype == torch.float32
+        assert node_weights.device == coords.device
+        assert node_weights.shape == node_mask.shape
+        assert (node_weights[~node_mask] == 0.0).all()
+        torch.testing.assert_close(
+            node_weights.sum(dim=1), torch.ones_like(coords[:, 0, 0])
+        )
+        modes.add(self.training)
+        return forward(
+            self, coords, features, node_mask, fidelity, node_weights=node_weights
+        )
+
+    with (
+        patch.object(
+            trainer,
+            "TransolverConfig",
+            side_effect=lambda **kwargs: replace(model_config, **kwargs),
+        ),
+        patch.object(AirfoilTransolver, "forward", spy_forward),
+    ):
+        record = run_training(config, train, val, tmp_path)
+    assert record["status"] == "completed"
+    assert record["model_config"]["use_area_quadrature"] is True
+    assert record["model_config"]["quadrature_eps"] == config.quadrature_eps
+    assert modes == {True, False}
 
 
 def test_training_artifacts_and_extended_resume(
@@ -175,6 +227,13 @@ def test_same_budget_resume_matches_uninterrupted_run(
         run_training(config, train, val, resume_dir, model_config)
     # Also model an interruption before latest was promoted to best.
     (resume_dir / "best_checkpoint.pt").unlink()
+    # Stage 4 checkpoints predate the quadrature keys in both configs.
+    latest_path = resume_dir / "latest_checkpoint.pt"
+    legacy = torch.load(latest_path, map_location="cpu", weights_only=True)
+    for key in ("config", "model_config"):
+        legacy[key].pop("use_area_quadrature", None)
+        legacy[key].pop("quadrature_eps", None)
+    torch.save(legacy, latest_path)
     resumed = run_training(config, train, val, resume_dir, resume=True)
     assert resumed["status"] == "completed"
     assert (resumed["best_step"], resumed["best_val_loss"]) == (

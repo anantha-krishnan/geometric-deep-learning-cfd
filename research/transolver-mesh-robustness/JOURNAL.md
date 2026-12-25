@@ -5,18 +5,18 @@
 | Item | State |
 | --- | --- |
 | Project | New standalone research; not continuation of the old paper |
-| Execution status | STARTED; Stage 6 causal probes completed (`val` only); awaiting Stage 6 Gate approval of isolated H1 |
-| Current stage | Stage 6 Gate -> Stage 7 (Implement and test one isolated modification) |
-| Last completed action | Executed 5 zero-training causal diagnostic probes on frozen `baseline_lvl07_seed43` (`val` `n=16` only; zero `test` exposure) establishing two primary root causes: (1) spatial node-density slice drift in `PhysicsAttention` (explains 91-97% of load B-gap, 66-79% of surface B-gap, 41-55% of volume B-gap, and 100% of Metric A V-shape) and (2) `coord_scale=1000` high-frequency spatial sensitivity (explains residual ~10-14% volume B-gap); ruled out raw node count and outer-box clipping (E009) |
+| Execution status | STARTED; Stage 7A H1 completed -> **Branch C (NEGATIVE RESULT)** on `val` (`n=16`); stopped per D018 |
+| Current stage | Stage 7A Branch C Gate: Diagnose H1 failure on `val` and decide next isolated direction |
+| Last completed action | Completed Stage 7A `h1_quadrature_lvl07_seed43` (`10,000` steps, `103.7 min`, `2.62 GiB`, `best_val_loss=0.445729`, `reload_abs_diff=0.0`) and `val`-only (`n=16`) A/B/C screen: H1 failed both Metric A (`07` degraded `+54%` to `+102%`) and Metric B (`00_vs_07` vol `+129%`, `07_vs_09` vol `+122%`, surf `+366%`); logged honest negative result and stopped before multi-seed or `test` (E012, D019) |
 | Active jobs | None |
 | Research data downloads | Pilot subset (`180.67 MB`) + Stage 3 study subset (`264` HDF5 files, `1.167 GB`) at pinned rev `bd26bb81374b828cc35bc5b18a1bd5165148c9f3` |
-| Research implementation | Complete Stages 1-5 pipeline + `scripts/stage6_diagnostic_probes.py` & `tests/test_stage6_probes.py` (`43/43` passing tests) |
-| Experiments/checkpoints/results | Stage 4 baseline (`baseline_lvl07_seed43`), Stage 5 A/B/C eval (`val` & `test`), Stage 6 causal probe report & 3 figures (`artifacts/stage6_probes/`) |
+| Research implementation | Complete Stages 1-7A pipeline (`51/51` passing tests; baseline path preserved untouched behind `use_area_quadrature=False`) |
+| Experiments/checkpoints/results | Stage 4 baseline (`baseline_lvl07_seed43`), Stage 5 A/B/C eval (`val` & `test`), Stage 6 probes (`artifacts/stage6_probes/`), Stage 7A negative result (`artifacts/stage7_h1/h1_quadrature_lvl07_seed43/` + `eval_val/`; `test` strictly untouched) |
 | Starting dataset | Multi-fidelity Airfoil (`psetinek/multi-fidelity-airfoil`, rev `bd26bb81374b828cc35bc5b18a1bd5165148c9f3`, ODbL) |
-| Split/levels/seeds | FROZEN (`configs/stage3_split_manifest.json` & `configs/stage3_eval_protocol.json`): triplet `("00", "07", "09")`, train `"07"`, fixed conditioning `0.7` (D010), `split_seed=202603`, `96/16/40` across `152` distinct NACA shapes, baseline `seed=43` |
-| Blockers | Awaiting user approval of Stage 6 Gate (lock isolated H1: geometry-derived nodal area-quadrature weighting in `PhysicsAttention` slice pooling, with predeclared acceptance criteria) |
-| Next exact action | Lock Stage 6 Gate on H1 (or user-selected alternative), then execute Stage 7: implement isolated H1 preserving unchanged baseline compatibility, verify gradients/unit tests, train under matched Stage 4 protocol (`seed=43`, `10k` steps, level `07`), and screen on `val` before confirmatory `test` |
-| Approval boundary | Confirm Stage 6 hypothesis selection (H1) and acceptance criteria before Stage 7 implementation and ~95-min GPU training run |
+| Split/levels/seeds | FROZEN (`configs/stage3_split_manifest.json` & `configs/stage3_eval_protocol.json`): triplet `("00", "07", "09")`, train `"07"`, fixed conditioning `0.7` (D010), `split_seed=202603`, `96/16/40` across `152` distinct NACA shapes |
+| Blockers | Awaiting user decision on Branch C next step (zero-training `val` diagnosis of H1 failure vs. isolated H2 `coord_scale` reduction vs. pause/merge) |
+| Next exact action | User chooses Branch C follow-up: (1) fast zero-training `val` diagnostic on `h1_quadrature_lvl07_seed43` to confirm the two suspected failure mechanisms (outer crinkled-cell area shift `19.93->17.96->16.62 m^2` + `10^8x` near-wall gradient starvation), (2) test isolated H2 (`coord_scale` reduction) on baseline (`use_area_quadrature=False`), or (3) pause to review/merge |
+| Approval boundary | Do NOT run multi-seed (`44, 45`), confirmatory `test` (`n=40`), or new training runs until Branch C next step is approved |
 
 This table is a mutable summary, not a replacement for the append-only history.
 Update it after each material action and before ending a session.
@@ -562,6 +562,119 @@ and 1.5x-2.9x load degradation observed in Stage 5.
 ### Next exact action
 
 Obtain user confirmation on Stage 6 Gate to lock **H1** (isolated nodal area-quadrature weighting in `PhysicsAttention` slice pooling, with predeclared validation acceptance criteria) and proceed to Stage 7 implementation & matched training (`seed=43`, `10,000` steps, level `07`).
+
+## 2026-12-25 08:52 +05:30 - E010: Stage 6 Gate LOCKED for isolated H1 with `fp32` precision guardrail, `07` non-regression guardrails and sequential Stage 7A–9 roadmap
+
+**Type:** protocol lock and stage gate decision (documentation only; no code or training run yet).
+**Stage and linked decisions:** Stage 6 Gate PASS -> Stage 7A ready; establishes D018.
+
+### Locked isolated intervention (H1)
+
+- **Single change:** In `TransolverAttention` slice pooling, replace unweighted node averaging with geometry-derived nodal area-quadrature weighting using `nodal_area_weights(coords, connectivity)` (normalized per mesh to sum to `1.0`), guarded behind `TransolverConfig.use_area_quadrature: bool = False` so the unchanged Stage 4 baseline remains 100% reproducible:
+  `s_g = sum_i(a_i * w_{i,g} * phi(h_i)) / (sum_i(a_i * w_{i,g}) + eps)`
+  with deslicing (`einsum(att, slice_weights, ...)`) unchanged.
+- **Numerical precision guardrail:** Because C-grid nodal areas span 6–8 orders of magnitude from `y_h ~ 1e-6 m` at the wall to far-field cells (normalized wall-node areas reach `~5e-12` to `6e-11`), accumulate both pooling numerator and denominator strictly in **`fp32`** using `denom.clamp_min(1e-15)` (updated from `1e-8`, which would damp localized wall slices) before casting `slice_att` back to working dtype (`bf16`). Precompute and cache normalized nodal areas on CPU dataset load (`0.0` on padded nodes).
+- **Stage 7A `val` checklist:** Report all three Metric B pairs (`00_vs_07`, `07_vs_09`, `00_vs_09`) and include `07 |dCl|_of` (`0.0242`) alongside `|dCd|_of` in the `>10%` non-regression check.
+- **Everything else held strictly frozen to Stage 4 baseline (`baseline_lvl07_seed43`):** `coord_scale=1000`, `AirfoilRelL2Loss`, `96` train / `16` val level-`07` meshes, `fixed_fidelity=0.7`, `bs=2`, `bf16` autocast, `gradient_checkpointing=True`, `0.80` VRAM cap, `AdamW + OneCycleLR(max_lr=3e-4)`, `10,000` steps, `seed=43`.
+
+### Predeclared Stage 7A `val` (`n=16`) acceptance & non-regression guardrails
+
+Anchored to Stage 5 `val` medians of `baseline_lvl07_seed43` and Probe 1 counterfactual bounds:
+
+1. **Cross-mesh robustness targets (`val` medians):**
+   - `Metric B` (`00_vs_09` & `07_vs_09`): `>= 50%` reduction on loads (`|dCd|`, `|dCl|`) and surface rel L2; `>= 30%` reduction on volume rel L2 (realistic expectation `~0.10–0.14` since `coord_scale=1000` remains unchanged).
+   - `Metric A` V-shape: substantial flattening/removal of native accuracy degradation on `00` and `09` relative to `07`.
+2. **In-distribution `07` non-regression guardrails (`val` medians):**
+   - Baseline `07` anchors: `vol_w = 0.2760`, `near_wall = 0.1004`, `surf_w = 0.0551`, `wss_x = 0.0471`, `|dCd|_of = 0.00141`, `|dCl|_of = 0.0242`.
+   - Flag any **`> +10%` regression** on `07` (`vol_w`, `near_wall`, `surf_w`, `wss_x`, or `|dCd|_of`) as an explicit **accuracy-vs-consistency trade-off** (testing the physical risk that shifting `near_wall` pooling weight from `55.4%` node fraction to `0.53%` area fraction starves wall-layer capacity).
+3. **Confirmatory `test` (`n=40`) isolation:** Strictly untouched during Stage 7A and all screening/branching.
+
+### Sequential Stage 7A -> Stage 9 execution roadmap
+
+1. **Stage 7A (Single-seed H1 screen, `val` only):** Implement H1 + unit tests (quadrature invariance under triangle splitting, `fp32` precision across 1e-7..1e0 areas, padding isolation, gradient finiteness, baseline parity) -> pass `ruff`, `ty`, `pytest` -> train `h1_quadrature_lvl07_seed43` (`10,000` steps, ~95 min) -> evaluate **ONLY on `val` (`n=16`)** -> **STOP at Decision Gate**.
+2. **Stage 7A Decision Gate (strictly driven by `val` results):**
+   - **Branch A (Clean pass):** Decide between testing isolated **H2 (`coord_scale` reduction, `H1 + H2`, `seed=43`, `val` only)** to attack residual ~10–14% volume Metric B, OR proceeding directly to Step 3.
+   - **Branch B (Mixed trade-off — Metric B improves, `07` `near_wall`/`wss`/`|dCd|` regresses `>10%`):** Stop, log honestly, run zero-training `val` diagnostic on H1 checkpoint to inspect slice allocation before proposing any targeted remedy (e.g., separate surface/volume weighting or standalone H2).
+   - **Branch C (Negative/collapse):** Stop, log honestly, diagnose `history.jsonl` / slice drift / area dynamic range on `val`.
+3. **Stage 7B (Multi-seed `val` confirmation — only after Branch A locks):** Train 2 additional independent seeds (`44`, `45`) of the winning frozen configuration under matched protocol, confirm reproducibility on `val` (`n=16`), then **freeze completely**.
+4. **Stage 7C (Single confirmatory `test` evaluation):** Run the frozen winning candidate across all confirmed seeds **once** on reserved `test` (`n=40`) against `baseline_lvl07_seed43`.
+5. **Stage 8 (Bounded extensions, only if justified by Stage 7C & budget):** Alternate training level (`00` or `09`), high-AoA/geometry extremes, or separate compute-matched comparators (area-weighted loss / multi-mesh training).
+6. **Stage 9 (Final research package):** Standalone report, reproducible manifests/checkpoints, per-case metrics, compute accounting, and honest record of negative/mixed findings.
+
+### Decisions
+
+| ID | Decision | Rationale and alternatives | Scope / revisit condition |
+| --- | --- | --- | --- |
+| D018 | Lock Stage 6 Gate on isolated H1 (`use_area_quadrature=True` with `fp32` normalized-area pooling) with predeclared `val` acceptance targets, `07` `>10%` non-regression guardrails, and mandatory STOP-and-branch gate after single-seed `val` screen (`seed=43`) | Enforces one-variable-at-a-time causal clarity, protects against `bf16` underflow on tiny near-wall cells, explicitly guards against the `55.4% -> 0.53%` near-wall capacity trade-off, and preserves untouched `test` (`n=40`) until multi-seed `val` confirmation completes. | Stage 7A–7C execution; branch after 7A `val` evidence |
+
+### Next exact action
+
+Upon user go-ahead, execute **Stage 7A**: implement isolated H1 + unit tests via parallel subagents, pass `ruff`/`ty`/`pytest`, train `h1_quadrature_lvl07_seed43` (`10,000` steps, ~95 min), evaluate ONLY on `val` (`n=16`), and stop at the Branch A/B/C decision gate.
+
+## 2026-12-25 09:11 +05:30 - E011: Stage 7A isolated H1 implemented, verified (`51/51` tests) and single-seed training launched (`h1_quadrature_lvl07_seed43`)
+
+**Type:** implementation, verification and experiment launch.
+**Stage and linked decisions:** Stage 7A; executes D018 (with `quadrature_eps=1e-15` precision fix).
+
+### Implementation & verification
+
+- **Model (`src/models/transolver.py`, `tests/test_models.py`):** Added `use_area_quadrature: bool = False` and `quadrature_eps: float = 1e-15` to `TransolverConfig` and `TransolverAttention` (`9,298,869` trainable params exact — 0 extra params). When enabled, accumulates slice-pooling numerator and denominator strictly in `fp32` using `denom.clamp_min(1e-15)` with strict padding masking, keeping deslicing and baseline (`False`) path bit-for-bit untouched. Verified in unit tests: `fp32` vs `fp64` match down to `a_i = 1e-12` alongside `1e-2`, exact invariance under 4x element splitting (`< 1e-5`), `0.0` padding safety against `1e9` padded weights, and `gradient_checkpointing=True` parity.
+- **Data, trainer & eval plumbing (`src/data/dataset.py`, `src/train/trainer.py`, `scripts/stage4_train_baseline.py`, `scripts/stage5_evaluate_baseline.py`, `scripts/stage6_diagnostic_probes.py`):** Precomputed/cached normalized CPU `area_weights` (`0.0` on padded nodes), wired `--use-area-quadrature` / `--quadrature-eps` CLI flags, auto-detected `use_area_quadrature` in Stage 5 evaluator while preserving full legacy Stage 4 checkpoint compatibility, and updated `_traced_attention` signature in Stage 6 probe script.
+- **Verification:** `uv run ruff check --fix`, `uv run ruff format`, `uv run ty check`, and full `pytest` suite (**51/51 passed**) all exited `0`.
+
+### Active training run
+
+- **Command:** `uv run python research\transolver-mesh-robustness\scripts\stage4_train_baseline.py --run-id h1_quadrature_lvl07_seed43 --seed 43 --total-steps 10000 --eval-every 500 --log-every 100 --use-area-quadrature --quadrature-eps 1e-15 --out-dir research\transolver-mesh-robustness\artifacts\stage7_h1\h1_quadrature_lvl07_seed43`
+- **Status:** RUNNING (`shellId: stage7a-h1-seed43`). Confirmed clean GPU startup (`[train] step 100/10000 loss=1.95735`, matching baseline initial scale).
+- **Output directory:** `research/transolver-mesh-robustness/artifacts/stage7_h1/h1_quadrature_lvl07_seed43/`.
+
+### Next exact action
+
+Wait for `stage7a-h1-seed43` completion (~95 min), verify `run_record.json` & reload check, evaluate **ONLY on `val` (`n=16`)** across `(00, 07, 09)`, compare against `baseline_lvl07_seed43` on all 3 Metric B pairs and `07` non-regression guardrails, and STOP at the Branch A/B/C decision gate.
+
+## 2026-12-25 10:55 +05:30 - E012: Stage 7A isolated H1 completed -> Branch C (NEGATIVE RESULT) on `val` (`n=16`, zero `test` exposure)
+
+**Type:** completed experiment, negative result and stage gate STOP.
+**Stage and linked decisions:** Stage 7A Branch C STOP; establishes D019.
+
+### Run record (`h1_quadrature_lvl07_seed43`)
+
+- **Provenance:** git commit `d3bf68e43a0c70b27ba11b1e7a27e026a495b97b` (dirty with Stage 7A H1), matched `split_manifest_sha256=413a77aa...`, `eval_protocol_sha256=f34080ee...`, `seed=43`, `use_area_quadrature=True`, `quadrature_eps=1e-15`, `9,298,869` params (0 extra).
+- **Training outcome:** `status="completed"`, `wall_clock_seconds=6220.2s` (`103.7 min`), `peak_vram_gib=2.622 GiB`, `best_step=10000`, `best_val_loss=0.445729` (vs baseline `0.288831`, `+54.3%`), `reload_abs_diff=0.0`.
+- **Evaluation:** Executed `stage5_evaluate_baseline.py` **ONLY on `val` (`n=16`)** (`202.0s`, exit `0`) -> `artifacts/stage7_h1/h1_quadrature_lvl07_seed43/eval_val/`. Confirmatory `test` (`n=40`) remains strictly untouched.
+
+### Observed Stage 7A `val` (`n=16`) results vs. `baseline_lvl07_seed43` (case medians)
+
+#### Metric A (Native-Reference Accuracy)
+
+| Level | `vol_w` (Base -> H1) | `surf_w` (Base -> H1) | `wss_x` (Base -> H1) | `near_wall` (Base -> H1) | `wake` (Base -> H1) | `|dCd|_of` (Base -> H1) | `|dCl|_of` (Base -> H1) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `00` | `0.3395 -> 0.6779` (`+99.6%`) | `0.0694 -> 0.2040` (`+193.7%`) | `0.0860 -> 0.1594` (`+85.4%`) | `0.1238 -> 0.3361` (`+171.4%`) | `0.4331 -> 0.8962` (`+106.9%`) | `0.00412 -> 0.00376` (`-8.9%`) | `0.0154 -> 0.0721` (`+367.6%`) |
+| **`07`** | `0.2760 -> 0.4918` (`+78.2%`) | `0.0551 -> 0.0909` (`+65.1%`) | `0.0471 -> 0.0727` (`+54.2%`) | `0.1004 -> 0.1554` (`+54.8%`) | `0.3983 -> 0.5551` (`+39.4%`) | `0.00141 -> 0.00284` (`+102.1%`) | `0.0242 -> 0.0393` (`+62.4%`) |
+| `09` | `0.3348 -> 0.5383` (`+60.8%`) | `0.1001 -> 0.2649` (`+164.6%`) | `0.0748 -> 0.1496` (`+99.9%`) | `0.1406 -> 0.2496` (`+77.5%`) | `0.4880 -> 0.6715` (`+37.6%`) | `0.00287 -> 0.00604` (`+110.4%`) | `0.0369 -> 0.0787` (`+113.4%`) |
+
+#### Metric B (Cross-Mesh Prediction Consistency) vs. Metric C (CFD Reference Floor)
+
+| Pair | `vol` (Base -> H1) [CFD C] | `p` (Base -> H1) | `u_x` (Base -> H1) | `surf` (Base -> H1) [CFD C] | `|dCd|` (Base -> H1) [CFD C] | `|dCl|` (Base -> H1) [CFD C] |
+| --- | --- | --- | --- | --- | --- | --- |
+| `00_vs_07` | `0.2334 -> 0.5353` (`+129.4%`) [`0.0097`] | `0.2446 -> 0.6974` (`+185.2%`) | `0.0135 -> 0.0542` (`+301.6%`) | `0.0616 -> 0.2217` (`+259.8%`) [`0.0139`] | `0.00286 -> 0.00323` (`+13.0%`) [`0.00079`] | `0.0322 -> 0.0944` (`+193.1%`) [`0.0035`] |
+| `07_vs_09` | `0.1697 -> 0.3773` (`+122.4%`) [`0.0033`] | `0.1770 -> 0.4153` (`+134.6%`) | `0.0109 -> 0.0339` (`+211.6%`) | `0.0434 -> 0.2022` (`+366.2%`) [`0.0036`] | `0.00202 -> 0.00522` (`+158.4%`) [`0.00010`] | `0.0145 -> 0.0674` (`+363.8%`) [`0.0012`] |
+| `00_vs_09` | `0.3107 -> 0.4185` (`+34.7%`) [`0.0121`] | `0.3651 -> 0.4766` (`+30.6%`) | `0.0179 -> 0.0572` (`+219.9%`) | `0.0940 -> 0.1510` (`+60.7%`) [`0.0169`] | `0.00487 -> 0.00324` (`-33.5%`) [`0.00064`] | `0.0368 -> 0.0763` (`+107.2%`) [`0.0043`] |
+
+### Suspected causes (to verify on `val` before any new training run)
+
+1. **`10^8x` area dynamic range starves boundary-layer slice formation and gradients:** Near-wall nodes carry `0.53%` of fluid area (`a_i ~ 1e-11`), while far-field cells carry `84.1%` of fluid area (`a_i ~ 1e-2`). At initialization when `slice_weights` are nearly uniform, ~100 largest far-field cells dominate every slice token and starve near-wall/surface nodes of slice representation and gradient signal (consistent with `+54%` to `+102%` degradation across every `07` metric).
+2. **Crinkled outer-boundary area shift (`19.93 -> 17.96 -> 16.62 m^2` across `00/07/09`):** Because `postprocessing_parallel.py` used `crinkle=True`, the largest cells in the entire mesh sit on the outer boundary whose realized total area varies by ~20% across levels. Under unweighted pooling those cells are only `0.68%` of nodes (Probe 4), whereas under raw area-quadrature pooling they carry ~15–20% of the entire global slice mass — amplifying cross-mesh slice drift instead of reducing it!
+
+### Decisions
+
+| ID | Decision | Rationale and alternatives | Scope / revisit condition |
+| --- | --- | --- | --- |
+| D019 | Classify raw physical area-quadrature slice pooling (H1) as a **Branch C negative result** and STOP (no multi-seed `44, 45`, no `test` evaluation) | Failed both cross-mesh Metric B (`+35%` to `+366%` worse on nearly every metric) and `07` non-regression guardrails (`+54%` to `+102%` worse). Preserves compute budget and untouched `test` (`n=40`) per D018. | H1 rejected as formulated; diagnose on `val` before selecting next isolated intervention |
+
+### Next exact action
+
+Present Branch C results and suspected failure mechanisms to the user; await decision between (a) fast zero-training `val` diagnostic on `h1_quadrature_lvl07_seed43` to confirm the outer-crinkled-area + near-wall-starvation causes, (b) isolated H2 (`coord_scale` reduction on unchanged baseline `use_area_quadrature=False`), or (c) pause/merge.
 
 ## Templates for future entries - not executed events
 

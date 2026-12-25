@@ -114,8 +114,10 @@ def _traced_attention(
     entropy: bool,
     x: Tensor,
     mask: Tensor | None = None,
+    node_weights: Tensor | None = None,
 ) -> Tensor:
     """Mirror the frozen attention path; intervene only between SDPA and deslicing."""
+    del node_weights
     x_mid = rearrange(module.x_proj(x), "b n (h c) -> b h n c", c=module.head_dim)
     fx_mid = rearrange(module.fx_proj(x), "b n (h c) -> b h n c", c=module.head_dim)
     weights = F.softmax(module.slice_proj(x_mid) / module.temperature, dim=-1)

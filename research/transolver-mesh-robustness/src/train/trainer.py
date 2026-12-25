@@ -60,6 +60,8 @@ class TrainConfig:
     train_level: str = "07"
     fixed_fidelity: float = 0.7
     device: str = "cuda"
+    use_area_quadrature: bool = False
+    quadrature_eps: float = 1e-15
 
 
 def seed_everything(seed: int) -> None:
@@ -114,10 +116,15 @@ def _batch_loss(
         batch["node_mask"].to(device),
         batch["fidelity"].to(device),
     )
+    model_kwargs = {}
+    if getattr(model.config, "use_area_quadrature", False):
+        model_kwargs["node_weights"] = batch["node_weights"].to(device)
     with torch.autocast(
         device.type, dtype=torch.bfloat16, enabled=use_bf16 and device.type == "cuda"
     ):
-        prediction: torch.Tensor = model(coords, features, mask, fidelity)
+        prediction: torch.Tensor = model(
+            coords, features, mask, fidelity, **model_kwargs
+        )
     # The loss denormalizes in FP32 outside autocast (as in the Stage 2 benchmark).
     loss, parts = loss_fn.forward(
         prediction,
@@ -335,6 +342,7 @@ def run_training(
     best_val_loss = math.inf
     previous_elapsed = previous_peak = 0.0
     saved = None
+    saved_model_config = None
     if resume:
         for key in ("normalizer", "latest_checkpoint"):
             if not paths[key].is_file():
@@ -343,10 +351,13 @@ def run_training(
             paths["latest_checkpoint"], map_location="cpu", weights_only=True
         )
         mutable = {"total_steps", "eval_every", "log_every"}
+        saved_config = {
+            "use_area_quadrature": TrainConfig.use_area_quadrature,
+            "quadrature_eps": TrainConfig.quadrature_eps,
+            **saved["config"],
+        }
         if any(
-            saved["config"][k] != v
-            for k, v in asdict(config).items()
-            if k not in mutable
+            saved_config[k] != v for k, v in asdict(config).items() if k not in mutable
         ):
             raise ValueError("Resume config differs from the saved training config")
         if saved["sample_ids"] != sample_ids or (
@@ -369,8 +380,9 @@ def run_training(
             saved["peak_vram_gib"],
         )
         normalizer = AirfoilNormalizer.load_json(paths["normalizer"])
+        saved_model_config = TransolverConfig(**saved["model_config"])
         if model_config is None:
-            model_config = TransolverConfig(**saved["model_config"])
+            model_config = saved_model_config
     else:
         if any(path.exists() for path in paths.values()):
             raise FileExistsError(
@@ -379,11 +391,19 @@ def run_training(
         normalizer = AirfoilNormalizer.fit(train_samples)
         normalizer.save_json(paths["normalizer"])
 
+    if model_config is None:
+        model_config = (
+            TransolverConfig(
+                use_area_quadrature=config.use_area_quadrature,
+                quadrature_eps=config.quadrature_eps,
+            )
+            if config.use_area_quadrature
+            else TransolverConfig()
+        )
     model_config = replace(
-        model_config or TransolverConfig(),
-        gradient_checkpointing=config.gradient_checkpointing,
+        model_config, gradient_checkpointing=config.gradient_checkpointing
     )
-    if saved is not None and saved["model_config"] != asdict(model_config):
+    if saved_model_config is not None and saved_model_config != model_config:
         raise ValueError("Resume model config differs from the checkpoint")
     provenance = git_provenance()
     device = torch.device(config.device)

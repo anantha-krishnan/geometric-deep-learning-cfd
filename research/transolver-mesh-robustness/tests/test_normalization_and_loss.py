@@ -1,15 +1,18 @@
 """Verify airfoil normalization, padded batches, and physical-unit loss."""
 
 import json
+from dataclasses import replace
 from math import sqrt
 from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
+import pytest
 import torch
 from data.dataset import AirfoilMeshDataset, collate_airfoil_batch
 from data.hdf5_io import AirfoilSample
 from data.normalization import AirfoilNormalizer
+from physics.quadrature import nodal_area_weights
 
 from train import AirfoilRelL2Loss
 
@@ -41,6 +44,16 @@ def _sample(xs: list[float], sample_id: str, fidelity_raw: float) -> AirfoilSamp
         raw_keys=[],
         raw_dtypes={},
     )
+
+
+def _meshed_sample(
+    xs: list[float], sample_id: str, fidelity_raw: float
+) -> AirfoilSample:
+    sample = _sample(xs, sample_id, fidelity_raw)
+    coords = sample.coords.copy()
+    coords[:, 1] += np.arange(len(xs)) % 2
+    connectivity = np.arange(len(xs) - 2, dtype=np.int64)[:, None] + np.arange(3)
+    return replace(sample, coords=coords, connectivity=connectivity)
 
 
 def test_normalization_feature_target_separation_and_round_trip() -> None:
@@ -108,12 +121,31 @@ def test_normalization_json_round_trip() -> None:
 
 
 def test_collation_preserves_valid_entries_and_metadata() -> None:
-    samples = [_sample([0, 1, 2, 3], "case-a", 0.25), _sample([4, 5], "case-b", 0.75)]
-    dataset = AirfoilMeshDataset(samples, AirfoilNormalizer.fit(samples))
-    items = [dataset[0], dataset[1]]
-    batch = collate_airfoil_batch(items)
+    samples = [
+        _meshed_sample([0, 1, 2, 3], "case-a", 0.25),
+        _meshed_sample([4, 5, 6], "case-b", 0.75),
+    ]
+    with patch("data.dataset.nodal_area_weights", wraps=nodal_area_weights) as area:
+        dataset = AirfoilMeshDataset(samples, AirfoilNormalizer.fit(samples))
+        assert area.call_count == len(samples)
+        items = [dataset[0], dataset[1]]
+        assert area.call_count == len(samples)
+    for item in items:
+        weights = item["node_weights"]
+        assert weights.shape == (item["n_nodes"],)
+        assert weights.dtype == torch.float32 and weights.device.type == "cpu"
+        assert torch.isfinite(weights).all() and (weights >= 0).all()
+        assert abs(weights.sum().item() - 1.0) < 1e-6
+    torch.testing.assert_close(items[0]["node_weights"], torch.tensor([1, 2, 2, 1]) / 6)
 
-    mask = torch.tensor([[True, True, True, True], [True, True, False, False]])
+    batch = collate_airfoil_batch(items)
+    mask = torch.tensor([[True, True, True, True], [True, True, True, False]])
+    weights = batch["node_weights"]
+    assert weights.shape == mask.shape and weights.dtype == torch.float32
+    assert (weights[~mask] == 0.0).all()
+    torch.testing.assert_close(
+        weights[mask], torch.cat([item["node_weights"] for item in items])
+    )
     torch.testing.assert_close(batch["node_mask"], mask)
     for key in ("coords", "features", "targets", "on_surface"):
         torch.testing.assert_close(
@@ -125,11 +157,17 @@ def test_collation_preserves_valid_entries_and_metadata() -> None:
     torch.testing.assert_close(batch["fidelity"], torch.tensor([[0.25], [0.75]]))
     assert batch["sample_id"] == ["case-a", "case-b"]
     assert batch["fidelity_id"] == ["07", "07"]
-    assert batch["n_nodes"] == [4, 2]
+    assert batch["n_nodes"] == [4, 3]
+
+
+def test_dataset_rejects_mesh_without_positive_area() -> None:
+    sample = _sample([0, 1, 2], "degenerate", 0.25)
+    with pytest.raises(ValueError, match="degenerate/07"):
+        AirfoilMeshDataset([sample], AirfoilNormalizer.fit([sample]))
 
 
 def test_dataset_loads_paths_and_subsamples_in_original_order() -> None:
-    sample = _sample([0, 1, 2, 3], "case-a", 0.75)
+    sample = _meshed_sample([0, 1, 2, 3], "case-a", 0.75)
     normalizer = AirfoilNormalizer.fit([sample])
     path = Path("case-a") / "07.h5"
     with patch("data.dataset.load_airfoil_hdf5", return_value=sample) as load:
@@ -138,15 +176,25 @@ def test_dataset_loads_paths_and_subsamples_in_original_order() -> None:
         )
     load.assert_called_once_with(path)
     with patch(
-        "data.dataset.np.random.choice", return_value=np.array([3, 0])
+        "data.dataset.np.random.choice", return_value=np.array([3, 1])
     ) as choice:
         item = dataset[0]
     choice.assert_called_once_with(4, 2, replace=False)
     whole = AirfoilMeshDataset([sample], normalizer)[0]
     for key in ("coords", "features", "targets", "on_surface"):
-        torch.testing.assert_close(item[key], whole[key][[0, 3]])
+        torch.testing.assert_close(item[key], whole[key][[1, 3]])
+    torch.testing.assert_close(item["node_weights"], torch.tensor([2 / 3, 1 / 3]))
     torch.testing.assert_close(item["fidelity"], torch.tensor([0.0]))
     assert (item["n_nodes"], item["fidelity_id"]) == (2, "07")
+
+
+def test_dataset_keeps_positive_mass_when_subsampling_isolated_nodes() -> None:
+    sample = _meshed_sample([0, 1, 2, 3], "case-a", 0.25)
+    sample = replace(sample, connectivity=sample.connectivity[:1])
+    dataset = AirfoilMeshDataset([sample], AirfoilNormalizer.fit([sample]), max_nodes=1)
+    with patch("data.dataset.np.random.choice", side_effect=[np.array([3]), 1]):
+        item = dataset[0]
+    torch.testing.assert_close(item["node_weights"], torch.ones(1))
 
 
 def test_relative_l2_matches_physical_case_means_and_ignores_padding() -> None:
@@ -194,7 +242,7 @@ def test_relative_l2_matches_physical_case_means_and_ignores_padding() -> None:
 
 
 def test_relative_l2_exact_match_with_no_wall_nodes_has_zero_gradient() -> None:
-    sample = _sample([1, 3], "case-a", 0.25)
+    sample = _meshed_sample([1, 3, 5], "case-a", 0.25)
     normalizer = AirfoilNormalizer.fit([sample])
     batch = collate_airfoil_batch([AirfoilMeshDataset([sample], normalizer)[0]])
     pred = batch["targets"].clone().requires_grad_()

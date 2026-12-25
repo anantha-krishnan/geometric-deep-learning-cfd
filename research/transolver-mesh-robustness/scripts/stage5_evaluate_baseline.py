@@ -61,6 +61,7 @@ from models.transolver import (
     TransolverConfig,
     count_parameters,
 )
+from physics.quadrature import nodal_area_weights
 from train.trainer import git_provenance
 
 _GIB = 1024**3
@@ -217,12 +218,25 @@ def predict_physical_fields(
     mask_t = torch.ones((1, coords.shape[0]), dtype=torch.bool, device=device)
     fidelity_t = torch.tensor([[fixed_fidelity]], dtype=torch.float32, device=device)
 
+    model_kwargs = {}
+    if getattr(model.config, "use_area_quadrature", False):
+        w = nodal_area_weights(sample.coords, sample.connectivity)
+        total = w.sum()
+        if not np.isfinite(w).all() or not np.isfinite(total) or total <= 0.0:
+            raise ValueError(
+                f"Invalid nodal area weights for {sample.sample_id}/{sample.fidelity_id}."
+            )
+        w_norm = (w / total).astype(np.float32)
+        model_kwargs["node_weights"] = torch.from_numpy(w_norm).unsqueeze(0).to(device)
+
     with torch.autocast(
         device_type=device.type,
         dtype=torch.bfloat16,
         enabled=autocast_bf16 and device.type == "cuda",
     ):
-        pred_norm_t: torch.Tensor = model(coords_t, features_t, mask_t, fidelity_t)
+        pred_norm_t: torch.Tensor = model(
+            coords_t, features_t, mask_t, fidelity_t, **model_kwargs
+        )
 
     pred_norm = pred_norm_t[0].detach().to(dtype=torch.float32, device="cpu").numpy()
     pred_phys = normalizer.denormalize_targets_np(pred_norm)
@@ -1021,6 +1035,7 @@ def run_stage5_evaluation(
 
     # Load frozen best checkpoint strictly on CPU first, then move to target device.
     checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
+    # Stage 4 checkpoints without quadrature keys use the unweighted config defaults.
     model_config = TransolverConfig(**checkpoint["model_config"])
     model = AirfoilTransolver(model_config)
     model.load_state_dict(checkpoint["model"])

@@ -49,6 +49,8 @@ class TransolverConfig:
     use_fidelity_cond: bool = True
     attn_dropout: float = 0.0
     gradient_checkpointing: bool = False
+    use_area_quadrature: bool = False
+    quadrature_eps: float = 1e-15
 
     def __post_init__(self) -> None:
         if self.hidden_dim % self.num_heads != 0:
@@ -66,6 +68,10 @@ class TransolverConfig:
         if self.pos_embed_dim < 2 * self.coord_dim:
             raise ValueError(
                 f"pos_embed_dim ({self.pos_embed_dim}) must be at least 2 * coord_dim ({2 * self.coord_dim})."
+            )
+        if not math.isfinite(self.quadrature_eps) or self.quadrature_eps <= 0.0:
+            raise ValueError(
+                f"quadrature_eps must be finite and positive, got {self.quadrature_eps}."
             )
 
 
@@ -217,17 +223,25 @@ class TransolverAttention(nn.Module):
         dropout_prob: float = 0.0,
         attn_dropout_prob: float = 0.0,
         slice_base: int = 256,
+        use_area_quadrature: bool = False,
+        quadrature_eps: float = 1e-15,
     ) -> None:
         super().__init__()
         if dim % num_heads != 0:
             raise ValueError(
                 f"dim ({dim}) must be divisible by num_heads ({num_heads})."
             )
+        if not math.isfinite(quadrature_eps) or quadrature_eps <= 0.0:
+            raise ValueError(
+                f"quadrature_eps must be finite and positive, got {quadrature_eps}."
+            )
         self.dim = dim
         self.head_dim = dim // num_heads
         self.num_heads = num_heads
         self.slice_base = slice_base
         self.attn_dropout_prob = attn_dropout_prob
+        self.use_area_quadrature = use_area_quadrature
+        self.quadrature_eps = quadrature_eps
 
         self.temperature = nn.Parameter(torch.ones([1, num_heads, 1, 1]) * 0.5)
         self.x_proj = nn.Linear(dim, dim)
@@ -237,18 +251,54 @@ class TransolverAttention(nn.Module):
         self.qkv = nn.Linear(self.head_dim, self.head_dim * 3, bias=False)
         self.readout = nn.Sequential(nn.Linear(dim, dim), nn.Dropout(dropout_prob))
 
-    def forward(self, x: Tensor, mask: Tensor | None = None) -> Tensor:
+    def forward(
+        self,
+        x: Tensor,
+        mask: Tensor | None = None,
+        node_weights: Tensor | None = None,
+    ) -> Tensor:
         x_mid = rearrange(self.x_proj(x), "b n (h c) -> b h n c", c=self.head_dim)
         fx_mid = rearrange(self.fx_proj(x), "b n (h c) -> b h n c", c=self.head_dim)
         slice_weights = F.softmax(self.slice_proj(x_mid) / self.temperature, dim=-1)
 
-        if mask is not None:
-            mask_4d = rearrange(mask, "b n -> b 1 n 1").to(dtype=slice_weights.dtype)
-            slice_weights = slice_weights * mask_4d
-            fx_mid = fx_mid * mask_4d
+        if not self.use_area_quadrature:
+            if mask is not None:
+                mask_4d = rearrange(mask, "b n -> b 1 n 1").to(
+                    dtype=slice_weights.dtype
+                )
+                slice_weights = slice_weights * mask_4d
+                fx_mid = fx_mid * mask_4d
 
-        scale = (slice_weights.sum(dim=2) + 1e-5).unsqueeze(-1)
-        slice_att = einsum(fx_mid, slice_weights, "b h n c, b h n g -> b h g c") / scale
+            scale = (slice_weights.sum(dim=2) + 1e-5).unsqueeze(-1)
+            slice_att = (
+                einsum(fx_mid, slice_weights, "b h n c, b h n g -> b h g c") / scale
+            )
+        else:
+            if node_weights is None:
+                raise ValueError(
+                    "node_weights is required when use_area_quadrature=True."
+                )
+            if node_weights.ndim != 2 or node_weights.shape != x.shape[:2]:
+                raise ValueError(
+                    f"Expected node_weights shape {tuple(x.shape[:2])}, got {tuple(node_weights.shape)}."
+                )
+
+            node_weights_4d = rearrange(node_weights.float(), "b n -> b 1 n 1")
+            if mask is not None:
+                mask_4d = rearrange(mask, "b n -> b 1 n 1")
+                mask_bool = mask_4d.to(dtype=torch.bool)
+                mask_dtype = mask_4d.to(dtype=slice_weights.dtype)
+                mask_fp32 = mask_4d.to(dtype=torch.float32)
+                slice_weights = slice_weights * mask_dtype
+                fx_mid = fx_mid * mask_dtype
+                node_weights_4d = torch.where(mask_bool, node_weights_4d, 0.0)
+                w_fp32 = slice_weights.float() * node_weights_4d * mask_fp32
+            else:
+                w_fp32 = slice_weights.float() * node_weights_4d
+
+            denom = w_fp32.sum(dim=2).clamp_min(self.quadrature_eps).unsqueeze(-1)
+            num = einsum(fx_mid.float(), w_fp32, "b h n c, b h n g -> b h g c")
+            slice_att = (num / denom).to(dtype=fx_mid.dtype)
 
         qkv = rearrange(self.qkv(slice_att), "b h g (thr c) -> thr b h g c", thr=3)
         q, k, v = qkv[0], qkv[1], qkv[2]
@@ -280,6 +330,8 @@ class TransolverBlock(nn.Module):
         mlp_ratio: float = 4.0,
         slice_base: int = 256,
         use_checkpoint: bool = False,
+        use_area_quadrature: bool = False,
+        quadrature_eps: float = 1e-15,
     ) -> None:
         super().__init__()
         self.dim = dim
@@ -292,6 +344,8 @@ class TransolverBlock(nn.Module):
             dropout_prob=dropout_prob,
             attn_dropout_prob=attn_dropout_prob,
             slice_base=slice_base,
+            use_area_quadrature=use_area_quadrature,
+            quadrature_eps=quadrature_eps,
         )
         self.norm2 = nn.LayerNorm(dim)
         self.mlp = MLP(
@@ -300,14 +354,24 @@ class TransolverBlock(nn.Module):
             dropout_prob=dropout_prob,
         )
 
-    def _forward_attn(self, x: Tensor, mask: Tensor | None) -> Tensor:
-        return self.attn(self.norm1(x), mask=mask)
+    def _forward_attn(
+        self,
+        x: Tensor,
+        mask: Tensor | None,
+        node_weights: Tensor | None,
+    ) -> Tensor:
+        return self.attn(self.norm1(x), mask=mask, node_weights=node_weights)
 
     def _forward_mlp(self, x: Tensor) -> Tensor:
         return self.mlp(self.norm2(x))
 
-    def _forward_block(self, x: Tensor, mask: Tensor | None) -> Tensor:
-        x = x + self._forward_attn(x, mask)
+    def _forward_block(
+        self,
+        x: Tensor,
+        mask: Tensor | None,
+        node_weights: Tensor | None,
+    ) -> Tensor:
+        x = x + self._forward_attn(x, mask, node_weights)
         x = x + self._forward_mlp(x)
         return x
 
@@ -316,11 +380,12 @@ class TransolverBlock(nn.Module):
         x: Tensor,
         mask: Tensor | None = None,
         cond: Tensor | None = None,
+        node_weights: Tensor | None = None,
     ) -> Tensor:
         del cond
         if self.use_checkpoint and torch.is_grad_enabled():
-            return _checkpoint_call(self._forward_block, x, mask)
-        return self._forward_block(x, mask)
+            return _checkpoint_call(self._forward_block, x, mask, node_weights)
+        return self._forward_block(x, mask, node_weights)
 
 
 class DiTransolverBlock(nn.Module):
@@ -337,6 +402,8 @@ class DiTransolverBlock(nn.Module):
         mlp_ratio: float = 4.0,
         slice_base: int = 256,
         use_checkpoint: bool = False,
+        use_area_quadrature: bool = False,
+        quadrature_eps: float = 1e-15,
     ) -> None:
         super().__init__()
         self.dim = dim
@@ -349,6 +416,8 @@ class DiTransolverBlock(nn.Module):
             dropout_prob=dropout_prob,
             attn_dropout_prob=attn_dropout_prob,
             slice_base=slice_base,
+            use_area_quadrature=use_area_quadrature,
+            quadrature_eps=quadrature_eps,
         )
         self.norm2 = nn.LayerNorm(dim)
         self.mlp = MLP(
@@ -365,9 +434,12 @@ class DiTransolverBlock(nn.Module):
         shift1: Tensor,
         gate1: Tensor,
         mask: Tensor | None,
+        node_weights: Tensor | None,
     ) -> Tensor:
         x_mod = self.dit.modulate_scale_shift(self.norm1(x), scale1, shift1)
-        return self.dit.modulate_gate(self.attn(x_mod, mask=mask), gate1)
+        return self.dit.modulate_gate(
+            self.attn(x_mod, mask=mask, node_weights=node_weights), gate1
+        )
 
     def _forward_mlp(
         self, x: Tensor, scale2: Tensor, shift2: Tensor, gate2: Tensor
@@ -375,9 +447,15 @@ class DiTransolverBlock(nn.Module):
         x_mod = self.dit.modulate_scale_shift(self.norm2(x), scale2, shift2)
         return self.dit.modulate_gate(self.mlp(x_mod), gate2)
 
-    def _forward_block(self, x: Tensor, mask: Tensor | None, cond: Tensor) -> Tensor:
+    def _forward_block(
+        self,
+        x: Tensor,
+        mask: Tensor | None,
+        cond: Tensor,
+        node_weights: Tensor | None,
+    ) -> Tensor:
         scale1, shift1, gate1, scale2, shift2, gate2 = self.dit(cond)
-        x = x + self._forward_attn(x, scale1, shift1, gate1, mask)
+        x = x + self._forward_attn(x, scale1, shift1, gate1, mask, node_weights)
         x = x + self._forward_mlp(x, scale2, shift2, gate2)
         return x
 
@@ -386,12 +464,13 @@ class DiTransolverBlock(nn.Module):
         x: Tensor,
         mask: Tensor | None = None,
         cond: Tensor | None = None,
+        node_weights: Tensor | None = None,
     ) -> Tensor:
         if cond is None:
             raise ValueError("DiTransolverBlock requires a conditioning tensor.")
         if self.use_checkpoint and torch.is_grad_enabled():
-            return _checkpoint_call(self._forward_block, x, mask, cond)
-        return self._forward_block(x, mask, cond)
+            return _checkpoint_call(self._forward_block, x, mask, cond, node_weights)
+        return self._forward_block(x, mask, cond, node_weights)
 
 
 class AirfoilTransolver(nn.Module):
@@ -450,6 +529,8 @@ class AirfoilTransolver(nn.Module):
                         mlp_ratio=float(cfg.mlp_ratio),
                         slice_base=cfg.slice_num,
                         use_checkpoint=cfg.gradient_checkpointing,
+                        use_area_quadrature=cfg.use_area_quadrature,
+                        quadrature_eps=cfg.quadrature_eps,
                     )
                 )
         else:
@@ -465,6 +546,8 @@ class AirfoilTransolver(nn.Module):
                         mlp_ratio=float(cfg.mlp_ratio),
                         slice_base=cfg.slice_num,
                         use_checkpoint=cfg.gradient_checkpointing,
+                        use_area_quadrature=cfg.use_area_quadrature,
+                        quadrature_eps=cfg.quadrature_eps,
                     )
                 )
 
@@ -502,6 +585,7 @@ class AirfoilTransolver(nn.Module):
         features: Tensor,
         node_mask: Tensor,
         fidelity: Tensor | None = None,
+        node_weights: Tensor | None = None,
     ) -> Tensor:
         cfg = self.config
         if coords.ndim != 3 or coords.shape[-1] != cfg.coord_dim:
@@ -523,6 +607,20 @@ class AirfoilTransolver(nn.Module):
 
         mask = node_mask.to(dtype=torch.bool)
         mask_3d = mask.unsqueeze(-1).to(dtype=coords.dtype)
+
+        node_weights_masked: Tensor | None = None
+        if cfg.use_area_quadrature:
+            if node_weights is None:
+                raise ValueError(
+                    "node_weights tensor is required when use_area_quadrature=True."
+                )
+            if node_weights.ndim != 2 or node_weights.shape != coords.shape[:2]:
+                raise ValueError(
+                    f"Expected node_weights shape {tuple(coords.shape[:2])}, got {tuple(node_weights.shape)}."
+                )
+            node_weights_masked = torch.where(
+                mask, node_weights, torch.zeros_like(node_weights)
+            )
 
         # Zero padded inputs before encoding so arbitrary pad values never leak.
         coords_masked = coords * mask_3d
@@ -553,7 +651,12 @@ class AirfoilTransolver(nn.Module):
             cond_encoding = self.cond_encoder(cond)
 
         for block in self.blocks:
-            x = block(x, mask=mask, cond=cond_encoding)
+            x = block(
+                x,
+                mask=mask,
+                cond=cond_encoding,
+                node_weights=node_weights_masked,
+            )
             x = x * mask_3d
 
         out = self.decoder(x)
