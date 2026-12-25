@@ -63,6 +63,12 @@ def main() -> int:
         help="Use normalized nodal areas in slice attention.",
     )
     parser.add_argument("--quadrature-eps", type=float, default=defaults.quadrature_eps)
+    parser.add_argument(
+        "--coord-scale",
+        type=float,
+        default=defaults.coord_scale,
+        help="Scale coordinates before positional encoding (default: %(default)s).",
+    )
     args = parser.parse_args()
 
     manifest, manifest_hash = _read_config("stage3_split_manifest.json")
@@ -128,6 +134,7 @@ def main() -> int:
         log_every=args.log_every,
         use_area_quadrature=args.use_area_quadrature,
         quadrature_eps=args.quadrature_eps,
+        coord_scale=args.coord_scale,
     )
     out_dir = args.out_dir or ROOT / "artifacts" / "stage4_baseline" / config.run_id
     print(

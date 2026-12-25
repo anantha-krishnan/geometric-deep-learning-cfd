@@ -90,7 +90,7 @@ def _history(path: Path) -> list[dict]:
     ]
 
 
-def test_stage4_cli_exposes_quadrature_arguments() -> None:
+def test_stage4_cli_exposes_model_arguments() -> None:
     script = (
         Path(__file__).resolve().parents[1] / "scripts" / "stage4_train_baseline.py"
     )
@@ -102,6 +102,35 @@ def test_stage4_cli_exposes_quadrature_arguments() -> None:
     )
     assert "--use-area-quadrature" in result.stdout
     assert "--quadrature-eps" in result.stdout
+    assert "--coord-scale" in result.stdout
+
+
+def test_training_persists_coord_scale(tmp_path, samples, config, model_config):
+    train, val = samples
+    config = replace(config, coord_scale=250.0, total_steps=1)
+    with patch.object(
+        trainer,
+        "TransolverConfig",
+        side_effect=lambda **kwargs: replace(model_config, **kwargs),
+    ):
+        record = run_training(config, train[:1], val[:1], tmp_path)
+
+    assert record["status"] == "completed"
+    best = torch.load(
+        tmp_path / "best_checkpoint.pt", map_location="cpu", weights_only=True
+    )
+    saved_record = json.loads(
+        (tmp_path / "run_record.json").read_text(encoding="utf-8")
+    )
+    assert best["model_config"]["coord_scale"] == 250.0
+    assert saved_record["model_config"]["coord_scale"] == 250.0
+
+
+@pytest.mark.parametrize("coord_scale", [0.0, -1.0, float("nan"), float("inf")])
+def test_training_rejects_invalid_coord_scale(tmp_path, samples, config, coord_scale):
+    train, val = samples
+    with pytest.raises(ValueError, match="coord_scale"):
+        run_training(replace(config, coord_scale=coord_scale), train, val, tmp_path)
 
 
 def test_training_and_validation_forward_weights_with_quadrature(
@@ -227,12 +256,13 @@ def test_same_budget_resume_matches_uninterrupted_run(
         run_training(config, train, val, resume_dir, model_config)
     # Also model an interruption before latest was promoted to best.
     (resume_dir / "best_checkpoint.pt").unlink()
-    # Stage 4 checkpoints predate the quadrature keys in both configs.
+    # Older Stage 4 checkpoints lack quadrature keys and the training coord_scale.
     latest_path = resume_dir / "latest_checkpoint.pt"
     legacy = torch.load(latest_path, map_location="cpu", weights_only=True)
     for key in ("config", "model_config"):
         legacy[key].pop("use_area_quadrature", None)
         legacy[key].pop("quadrature_eps", None)
+    legacy["config"].pop("coord_scale")
     torch.save(legacy, latest_path)
     resumed = run_training(config, train, val, resume_dir, resume=True)
     assert resumed["status"] == "completed"

@@ -62,6 +62,7 @@ class TrainConfig:
     device: str = "cuda"
     use_area_quadrature: bool = False
     quadrature_eps: float = 1e-15
+    coord_scale: float = 1000.0
 
 
 def seed_everything(seed: int) -> None:
@@ -311,6 +312,8 @@ def run_training(
         <= 0
     ):
         raise ValueError("Step counts, intervals, and batch_size must be positive")
+    if not math.isfinite(config.coord_scale) or config.coord_scale <= 0.0:
+        raise ValueError("coord_scale must be finite and positive")
     if not train_samples or not val_samples:
         raise ValueError("Training and validation both require at least one case")
     sample_ids = {
@@ -354,6 +357,7 @@ def run_training(
         saved_config = {
             "use_area_quadrature": TrainConfig.use_area_quadrature,
             "quadrature_eps": TrainConfig.quadrature_eps,
+            "coord_scale": TrainConfig.coord_scale,
             **saved["config"],
         }
         if any(
@@ -394,11 +398,12 @@ def run_training(
     if model_config is None:
         model_config = (
             TransolverConfig(
+                coord_scale=config.coord_scale,
                 use_area_quadrature=config.use_area_quadrature,
                 quadrature_eps=config.quadrature_eps,
             )
             if config.use_area_quadrature
-            else TransolverConfig()
+            else TransolverConfig(coord_scale=config.coord_scale)
         )
     model_config = replace(
         model_config, gradient_checkpointing=config.gradient_checkpointing

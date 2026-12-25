@@ -5,18 +5,18 @@
 | Item | State |
 | --- | --- |
 | Project | New standalone research; not continuation of the old paper |
-| Execution status | STARTED; Stage 7A Branch C diagnostics & Fourier spectrum audit completed (`val` only); awaiting user choice of next isolated Stage 7 candidate |
-| Current stage | Stage 7A Branch C -> Select next isolated candidate (`H2: coord_scale=250` vs `H3: bounded/region-balanced slice pooling`) |
-| Last completed action | Completed zero-training `val` diagnostic on `h1_quadrature_lvl07_seed43` + pure-CPU Fourier/quadrature math audit (E013): proved H1 reduced Layer-0 slice drift by 12x (`0.172->0.015`, `0.095->0.007`) but `10^8x` area dynamic range (`Kish=6.7%`, `near_wall=0.53%`, `on_surface=3.8e-7`) caused deep-layer slice collapse (`7-13` nodes/slice at L6-L11) and `1.19` slice drift; disproved outer-fringe masking as main driver; proved `coord_scale=1000` aliases `y` (`3.5-5.1 rad` phase jump) while `coord_scale=250-500` is the unaliased Nyquist window |
+| Execution status | STARTED; Stage 7B isolated H2 (`coord_scale=250.0`) completed -> **Branch B (MIXED RESULT)** on `val` (`n=16`); stopped per D018 |
+| Current stage | Stage 7B Branch B Gate -> Decide next isolated candidate (**H3: Approach A `a_i (sdf_i + 1e-4)^-1.0` at `coord_scale=1000`**) |
+| Last completed action | Completed Stage 7B `h2_coordscale250_lvl07_seed43` (`10,000` steps, `96.8 min`, `2.62 GiB`, `best_val_loss=0.290786`, `reload_abs_diff=0.0`) and `val`-only (`n=16`) A/B/C screen: H2 cut volume Metric B by `-24%` to `-26%` across all 3 pairs and `|dCl|` Metric B by `-9%` to `-30%`, but degraded `07` `surf_w` (`+10.6%`) / `|dCd|_of` (`+19.4%`) and worsened `|dCd|` Metric B (`+88%` to `+115%`); logged Branch B mixed result with `test` untouched (E015, D021) |
 | Active jobs | None |
 | Research data downloads | Pilot subset (`180.67 MB`) + Stage 3 study subset (`264` HDF5 files, `1.167 GB`) at pinned rev `bd26bb81374b828cc35bc5b18a1bd5165148c9f3` |
-| Research implementation | Complete Stages 1-7A pipeline + `stage7a_diagnose_h1.py`, `stage7a_fourier_and_quadrature_audit.py`, `test_stage7a_diag.py` (`54/54` passing tests) |
-| Experiments/checkpoints/results | Stage 4 baseline (`baseline_lvl07_seed43`), Stage 5 A/B/C eval (`val` & `test`), Stage 6 probes, Stage 7A H1 negative result + `diag_val/` reports (`test` strictly untouched since Stage 5) |
+| Research implementation | Complete Stages 1-7B pipeline (`55+` passing tests; baseline parity preserved) |
+| Experiments/checkpoints/results | Stage 4 baseline (`baseline_lvl07_seed43`), Stage 5 A/B/C eval (`val` & `test`), Stage 6 probes, Stage 7A H1 (Branch C negative) + `diag_val/`, Stage 7B H2 (`artifacts/stage7_h2/h2_coordscale250_lvl07_seed43/` + `eval_val/`, Branch B mixed; `test` strictly untouched) |
 | Starting dataset | Multi-fidelity Airfoil (`psetinek/multi-fidelity-airfoil`, rev `bd26bb81374b828cc35bc5b18a1bd5165148c9f3`, ODbL) |
 | Split/levels/seeds | FROZEN (`configs/stage3_split_manifest.json` & `configs/stage3_eval_protocol.json`): triplet `("00", "07", "09")`, train `"07"`, fixed conditioning `0.7` (D010), `split_seed=202603`, `96/16/40` across `152` distinct NACA shapes |
-| Blockers | Awaiting user choice of next isolated Stage 7 candidate (`H2: coord_scale=250` on baseline vs `H3: region-balanced / bounded slice pooling`) |
-| Next exact action | User selects next isolated Stage 7 candidate (single-seed `seed=43`, `val` `n=16` screen only, keeping `test` untouched) or pauses to commit/merge |
-| Approval boundary | Do NOT launch new 95-min GPU training runs or touch confirmatory `test` (`n=40`) until user approves the next isolated candidate |
+| Blockers | Awaiting user decision on Stage 7C: test isolated **H3** (`a_i (sdf_i + 1e-4)^-1.0` at `coord_scale=1000`, `seed=43`, `val` only) vs pause/merge |
+| Next exact action | User approves next isolated Stage 7 candidate (**H3: Approach A `sdf`-compensated area quadrature `beta=1.0, delta=1e-4`**, `coord_scale=1000`, `seed=43`, `val`-only screen) or pauses to commit/merge |
+| Approval boundary | Do NOT launch H3, multi-seed (`44, 45`), or confirmatory `test` (`n=40`) until user approves |
 
 This table is a mutable summary, not a replacement for the append-only history.
 Update it after each material action and before ending a session.
@@ -712,6 +712,87 @@ Present Branch C results and suspected failure mechanisms to the user; await dec
 ### Next exact action
 
 Present verified E013 findings to the user and obtain approval for the next isolated Stage 7 candidate (`seed=43`, `val`-only `n=16` screen): either **H2 (`coord_scale = 250` or `350` on unchanged baseline)** or **H3 (region-balanced `1/3` slice pooling achieving `0.00%` regional drift at `Kish = 82.7%`)**.
+
+## 2026-12-25 14:57 +05:30 - E014: Approach A/B/C Layer-0 measure audit (`val` CPU) & Stage 7B isolated H2 (`coord_scale=250.0`) launched
+
+**Type:** analytical/Layer-0 measure comparison, CLI plumbing and experiment launch.
+**Stage and linked decisions:** Stage 7B; establishes D020.
+
+### Approach A vs B vs C measure comparison (`val` `n=16`, CPU `float32`, zero `test` exposure)
+
+- Created and ran `scripts/stage7b_measure_comparison.py` (`22.0s`, exit `0`, `ruff`/`ty` exit `0`) -> `artifacts/stage7_h1/h1_quadrature_lvl07_seed43/diag_val/measure_comparison_val.json`.
+- Evaluated 21 slice-pooling measures on `00/07/09` and measured zero-training Layer-0 post-SDPA slice drift on frozen `baseline_lvl07_seed43` (case medians, Level `07` stats):
+
+| Measure | `Neff/N` (`07`) | DynRng (`07`) | `NW` % | `on_surface` | `Fringe` % | `L0 Drift 00v07` | `L0 Drift 09v07` | `L0 Neff_g` (`07`) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Baseline (`1/N`) | `1.000` | `1.00e+00` | `55.38` | `1.18e-2` | `2.34` | `0.1858` | `0.0953` | `1073.7` |
+| H1 (raw `a_i`) | `0.067` | `1.44e+08` | `0.53` | `3.78e-7` | `15.09` | `0.1017` | `0.0607` | `172.5` |
+| Approach B (`a^0.25`) | `0.544` | `1.09e+02` | `22.56` | `1.50e-3` | `6.23` | `0.1334` | `0.0718` | `875.0` |
+| Approach C (region `1/3`) | `0.827` | `2.80e+00` | `33.33` | `7.07e-3` | `3.32` | `0.1802` | `0.0957` | `1061.3` |
+| **Approach A (`beta=1.0, delta=1e-4`)** | **`0.325`** | **`7.33e+03`** | **`37.97`** | **`2.36e-3`** | **`4.00`** | **`0.0391`** | **`0.0183`** | **`835.7`** |
+| **Approach A (`beta=1.25, delta=5e-3`)** | **`0.319`** | `8.44e+04` | **`37.56`** | `1.58e-4` | **`2.90`** | **`0.0309`** | **`0.0139`** | `600.1` |
+
+- **Key mathematical finding:** Approach C (`region 1/3`) fails Layer-0 slice invariance (`0.1802 / 0.0957`, virtually identical to baseline) because intra-region wall-normal grading remains unweighted; Approach B (`a^0.25`) only partially reduces drift (`0.1334 / 0.0718`) because it is nonlinear in `dA`. **Approach A (`a_i (sdf_i + 1e-4)^-1.0`)** retains exact continuum-measure linearity in `dA` while cutting dynamic range by `20,000x`, restoring `near_wall` (`38.0%`) and `on_surface` (`2.36e-3`) mass, preserving `L0 Neff_g = 835.7`, and cutting Layer-0 drift **5x** vs baseline.
+
+### Stage 7B isolated H2 (`coord_scale = 250.0`) plumbing & launch
+
+- Exposed `coord_scale: float = 1000.0` in `src/train/trainer.py` and `--coord-scale` in `scripts/stage4_train_baseline.py`; verified `stage5_evaluate_baseline.py` restores `coord_scale` from `best_checkpoint.pt`; added tests in `tests/test_trainer.py` (`12/12` passed, `ruff`/`ty` exit `0`).
+- **Command:** `uv run python research\transolver-mesh-robustness\scripts\stage4_train_baseline.py --run-id h2_coordscale250_lvl07_seed43 --seed 43 --total-steps 10000 --eval-every 500 --log-every 100 --coord-scale 250.0 --out-dir research\transolver-mesh-robustness\artifacts\stage7_h2\h2_coordscale250_lvl07_seed43`
+- **Status:** RUNNING (`shellId: stage7b-h2-seed43`), `use_area_quadrature=False`, all other hyperparameters identical to `baseline_lvl07_seed43`.
+
+### Decisions
+
+| ID | Decision | Rationale and alternatives | Scope / revisit condition |
+| --- | --- | --- | --- |
+| D020 | Run isolated **H2 (`coord_scale = 250.0`, `use_area_quadrature=False`, `seed=43`, `val`-only screen)** now, and lock **Approach A (`a_i (sdf_i + 1e-4)^-1.0`)** as the mathematically selected H3 candidate (eliminating Approaches B and C) | E013 proved `coord_scale=250` sits cleanly in the unaliased Nyquist window with zero slice-collapse risk; E014 proved Approach A cuts L0 drift 5x while keeping `DynRng=7.3e3` and `NW=38%`, whereas B & C fail L0 invariance. | Stage 7B (`H2`) -> `val` screen gate -> decide whether to test isolated `H3` or `H2 + H3` |
+
+### Next exact action
+
+Wait for `stage7b-h2-seed43` completion (~95 min), verify `run_record.json` & reload check, evaluate **ONLY on `val` (`n=16`)** across `(00, 07, 09)`, compare against `baseline_lvl07_seed43`, and STOP at the decision gate before any H3, multi-seed, or `test` run.
+
+## 2026-12-25 16:40 +05:30 - E015: Stage 7B isolated H2 (`coord_scale=250.0`) completed -> Branch B (MIXED RESULT) on `val` (`n=16`, zero `test` exposure)
+
+**Type:** completed experiment, mixed trade-off result and stage gate STOP.
+**Stage and linked decisions:** Stage 7B Branch B STOP; establishes D021.
+
+### Run record (`h2_coordscale250_lvl07_seed43`)
+
+- **Provenance:** git commit `26d08f070b88d971a09e56a9c660b7e9aee2745c` (dirty with `--coord-scale`), matched `split_manifest_sha256=413a77aa...`, `eval_protocol_sha256=f34080ee...`, `seed=43`, `coord_scale=250.0`, `use_area_quadrature=False`, `9,298,869` params (0 extra).
+- **Training outcome:** `status="completed"`, `wall_clock_seconds=5807.4s` (`96.8 min`), `peak_vram_gib=2.622 GiB`, `best_step=10000`, `best_val_loss=0.290786` (vs baseline `0.288831`, `+0.68%`), `reload_abs_diff=0.0`.
+- **Evaluation:** Executed `stage5_evaluate_baseline.py` **ONLY on `val` (`n=16`)** (`189.3s`, exit `0`) -> `artifacts/stage7_h2/h2_coordscale250_lvl07_seed43/eval_val/`. Confirmatory `test` (`n=40`) remains strictly untouched.
+
+### Observed Stage 7B `val` (`n=16`) results vs. `baseline_lvl07_seed43` (case medians)
+
+#### Metric A (Native-Reference Accuracy)
+
+| Level | `vol_w` (Base -> H2) | `surf_w` (Base -> H2) | `wss_x` (Base -> H2) | `near_wall` (Base -> H2) | `wake` (Base -> H2) | `|dCd|_of` (Base -> H2) | `|dCl|_of` (Base -> H2) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `00` | `0.3395 -> 0.3125` (`-8.0%`) | `0.0694 -> 0.1012` (`+45.8%`) | `0.0860 -> 0.0895` (`+4.1%`) | `0.1238 -> 0.1395` (`+12.6%`) | `0.4331 -> 0.4192` (`-3.2%`) | `0.00412 -> 0.00568` (`+37.9%`) | `0.0154 -> 0.0207` (`+34.1%`) |
+| **`07`** | `0.2760 -> 0.2913` (`+5.5%`) | `0.0551 -> 0.0609` (`+10.6%`) | `0.0471 -> 0.0490` (`+4.0%`) | `0.1004 -> 0.1073` (`+6.9%`) | `0.3983 -> 0.4859` (`+22.0%`) | `0.00141 -> 0.00168` (`+19.4%`) | `0.0242 -> 0.0230` (`-4.9%`) |
+| `09` | `0.3348 -> 0.3165` (`-5.5%`) | `0.1001 -> 0.0820` (`-18.0%`) | `0.0748 -> 0.0705` (`-5.8%`) | `0.1406 -> 0.1332` (`-5.3%`) | `0.4880 -> 0.4898` (`+0.4%`) | `0.00287 -> 0.00630` (`+119.4%`) | `0.0369 -> 0.0263` (`-28.6%`) |
+
+#### Metric B (Cross-Mesh Prediction Consistency) vs. Metric C (CFD Floor)
+
+| Pair | `vol` (Base -> H2) [CFD C] | `p` (Base -> H2) | `u_x` (Base -> H2) | `surf` (Base -> H2) [CFD C] | `|dCd|` (Base -> H2) [CFD C] | `|dCl|` (Base -> H2) [CFD C] |
+| --- | --- | --- | --- | --- | --- | --- |
+| `00_vs_07` | `0.2334 -> 0.1767` (`-24.3%`) [`0.0097`] | `0.2446 -> 0.2115` (`-13.5%`) | `0.0135 -> 0.0196` (`+45.5%`) | `0.0616 -> 0.0800` (`+29.8%`) [`0.0139`] | `0.00286 -> 0.00536` (`+87.5%`) [`0.00079`] | `0.0322 -> 0.0292` (`-9.4%`) [`0.0035`] |
+| `07_vs_09` | `0.1697 -> 0.1260` (`-25.7%`) [`0.0033`] | `0.1770 -> 0.1457` (`-17.7%`) | `0.0109 -> 0.0170` (`+56.5%`) | `0.0434 -> 0.0465` (`+7.2%`) [`0.0036`] | `0.00202 -> 0.00420` (`+108.1%`) [`0.00010`] | `0.0145 -> 0.0102` (`-29.9%`) [`0.0012`] |
+| `00_vs_09` | `0.3107 -> 0.2314` (`-25.5%`) [`0.0121`] | `0.3651 -> 0.2700` (`-26.0%`) | `0.0179 -> 0.0335` (`+87.0%`) | `0.0940 -> 0.1160` (`+23.4%`) [`0.0169`] | `0.00487 -> 0.01049` (`+115.4%`) [`0.00064`] | `0.0368 -> 0.0276` (`-25.2%`) [`0.0043`] |
+
+### Interpretation
+
+- **Confirmed causal mechanism:** Removing `coord_scale=1000` Fourier aliasing cleanly cuts cross-mesh **volume** inconsistency by **-24% to -26%** across all 3 pairs and cuts `|dCl|` inconsistency by **-9% to -30%**, while improving `00`/`09` native volume accuracy (`-8.0%` / `-5.5%`).
+- **Why it is Branch B (mixed, not standalone pass):** Two factors: (i) `coord_scale=250` leaves non-local `PhysicsAttention` slice-pooling density drift untouched (which Probe 1 proved drives 91–97% of load and 66–79% of surface inconsistency); and (ii) `coord_scale=250` has `lambda_min_x = 0.089` chord (0 bands `<= 0.04` chord), slightly blunting leading-edge pressure-drag cancellation (`07 surf_w +10.6%`, `07 |dCd|_of +19.4%`, `|dCd|` Metric B `+88%..+115%`).
+
+### Decisions
+
+| ID | Decision | Rationale and alternatives | Scope / revisit condition |
+| --- | --- | --- | --- |
+| D021 | Classify isolated H2 (`coord_scale=250.0`) as a **Branch B mixed result** and STOP before multi-seed or `test`; retain `coord_scale=1000` (or test `500` later) while prioritizing isolated **H3 (`a_i (sdf_i + 1e-4)^-1.0`)** to address Root Cause #1 (slice-pooling density drift) | H2 proved the -25% volume anti-aliasing gain predicted by Probe 5b, but crossed `07` `>10%` guardrails on `surf_w` (`+10.6%`) and `|dCd|_of` (`+19.4%`) and worsened `|dCd|` Metric B because slice-density drift remains unaddressed. | Stage 7B closed; awaiting user approval to launch isolated H3 (`beta=1.0, delta=1e-4`) |
+
+### Next exact action
+
+Obtain user approval to implement and screen isolated **H3 (`mu_i = a_i * (sdf_i + 1e-4)^-1.0` in `PhysicsAttention`, `coord_scale=1000`, `seed=43`, `val`-only `n=16` screen)** — or pause to review/merge first.
 
 ## Templates for future entries - not executed events
 
