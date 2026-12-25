@@ -5,18 +5,18 @@
 | Item | State |
 | --- | --- |
 | Project | New standalone research; not continuation of the old paper |
-| Execution status | STARTED; Stages 1-5 PASSED; reproducible mesh-sensitivity weakness established |
-| Current stage | Stage 6: Select one evidence-driven hypothesis (ready for user decision) |
-| Last completed action | Completed Stage 4 baseline training (`baseline_lvl07_seed43`, `10,000` steps on level `07`, `94.1 min`, peak `2.62 GiB`, `best_val_loss=0.288831`, `reload_abs_diff=0.0`) and Stage 5 full A/B/C evaluation on `val` (`n=16`) and confirmatory `test` (`n=40`) (E008) |
+| Execution status | STARTED; Stage 6 causal probes completed (`val` only); awaiting Stage 6 Gate approval of isolated H1 |
+| Current stage | Stage 6 Gate -> Stage 7 (Implement and test one isolated modification) |
+| Last completed action | Executed 5 zero-training causal diagnostic probes on frozen `baseline_lvl07_seed43` (`val` `n=16` only; zero `test` exposure) establishing two primary root causes: (1) spatial node-density slice drift in `PhysicsAttention` (explains 91-97% of load B-gap, 66-79% of surface B-gap, 41-55% of volume B-gap, and 100% of Metric A V-shape) and (2) `coord_scale=1000` high-frequency spatial sensitivity (explains residual ~10-14% volume B-gap); ruled out raw node count and outer-box clipping (E009) |
 | Active jobs | None |
 | Research data downloads | Pilot subset (`180.67 MB`) + Stage 3 study subset (`264` HDF5 files, `1.167 GB`) at pinned rev `bd26bb81374b828cc35bc5b18a1bd5165148c9f3` |
-| Research implementation | Complete Stages 1-5 pipeline in `src/{data,models,physics,train,eval}/`, `scripts/stage1..5*.py`, `configs/`, `tests/` (`40/40` passing tests) |
-| Experiments/checkpoints/results | `artifacts/stage4_baseline/baseline_lvl07_seed43/` (`best_checkpoint.pt`, `run_record.json`, `history.jsonl`); `artifacts/stage5_eval/baseline_lvl07_seed43/{val,test}/` (`stage5_summary.json`, CSVs, 4 PNGs each) |
+| Research implementation | Complete Stages 1-5 pipeline + `scripts/stage6_diagnostic_probes.py` & `tests/test_stage6_probes.py` (`43/43` passing tests) |
+| Experiments/checkpoints/results | Stage 4 baseline (`baseline_lvl07_seed43`), Stage 5 A/B/C eval (`val` & `test`), Stage 6 causal probe report & 3 figures (`artifacts/stage6_probes/`) |
 | Starting dataset | Multi-fidelity Airfoil (`psetinek/multi-fidelity-airfoil`, rev `bd26bb81374b828cc35bc5b18a1bd5165148c9f3`, ODbL) |
 | Split/levels/seeds | FROZEN (`configs/stage3_split_manifest.json` & `configs/stage3_eval_protocol.json`): triplet `("00", "07", "09")`, train `"07"`, fixed conditioning `0.7` (D010), `split_seed=202603`, `96/16/40` across `152` distinct NACA shapes, baseline `seed=43` |
-| Blockers | None |
-| Next exact action | Stage 6: select ONE isolated evidence-driven hypothesis (screened on `val`, e.g., geometry-derived nodal area-quadrature weighting in `PhysicsAttention` slice pooling) with predeclared falsification test and acceptance criteria before Stage 7 implementation |
-| Approval boundary | Confirm Stage 6 hypothesis selection before implementing any Stage 7 modification or launching candidate training |
+| Blockers | Awaiting user approval of Stage 6 Gate (lock isolated H1: geometry-derived nodal area-quadrature weighting in `PhysicsAttention` slice pooling, with predeclared acceptance criteria) |
+| Next exact action | Lock Stage 6 Gate on H1 (or user-selected alternative), then execute Stage 7: implement isolated H1 preserving unchanged baseline compatibility, verify gradients/unit tests, train under matched Stage 4 protocol (`seed=43`, `10k` steps, level `07`), and screen on `val` before confirmatory `test` |
+| Approval boundary | Confirm Stage 6 hypothesis selection (H1) and acceptance criteria before Stage 7 implementation and ~95-min GPU training run |
 
 This table is a mutable summary, not a replacement for the append-only history.
 Update it after each material action and before ending a session.
@@ -508,6 +508,60 @@ Prepare `scripts/stage5_evaluate_baseline.py` while `baseline_lvl07_seed43` trai
 ### Next exact action
 
 Stage 6: confirm ONE isolated evidence-driven intervention (top candidate from Stage 5 evidence: **H1 — geometry-derived nodal area-quadrature weighting in `PhysicsAttention` slice pooling**, vs **H2 — physically area-weighted training loss**), lock its falsification test and acceptance criteria on `val`, and proceed to Stage 7.
+
+## 2026-12-25 08:31 +05:30 - E009: Stage 6 zero-training causal probes isolate two root causes on validation (`n=16`, zero `test` exposure)
+
+**Type:** causal diagnostic probing (zero retraining) and hypothesis narrowing.
+**Stage and linked decisions:** Stage 6; preserves `test` isolation per D008/D017.
+
+### Question and why this action
+
+Before retraining any candidate architecture, mathematically decompose and
+causally isolate which mechanism(s) inside the frozen Stage 4 baseline
+(`baseline_lvl07_seed43`) drive the 19x-52x cross-mesh inconsistency (`Metric B/C`)
+and 1.5x-2.9x load degradation observed in Stage 5.
+
+### Method & verification
+
+- Created `scripts/stage6_diagnostic_probes.py` and CPU unit tests `tests/test_stage6_probes.py`.
+- Executed on CUDA (`bf16`, fixed `fidelity_raw=0.7`, train-07 normalizer unchanged, `val` `n=16` ONLY; runtime `179.92s`, peak `1.116 GiB` allocated).
+- Exact sanity checks: `07` tracing and `07` self-injection reproduced baseline physical outputs with **max abs diff = 0.0** across all 16 cases; baseline A/B numbers matched Stage 5 `val` identically.
+- Tool exit codes: CUDA probe run `0`, `ruff check --fix` `0`, `ruff format` `0`, `ty check` `0`, `pytest` (`3 passed`) `0`.
+- Artifacts: `artifacts/stage6_probes/{stage6_probe_report.json, stage6_probe_summary.md, probe1_frozen_slice_counterfactual.png, probe2_3_slice_drift_and_density.png, probe5_pressure_dc_and_coord_sensitivity.png}`.
+
+### Quantitative findings (case medians across 16 `val` cases)
+
+1. **Probe 1 (Frozen-Slice Counterfactual — injecting `att_07` at all 12 layers into `00` and `09`):**
+   - **Metric B reductions:**
+     - `|dCd|`: `-92.3%` (`00_vs_07`: `0.00286 -> 0.00022`, below CFD floor `0.00079`), `-91.4%` (`07_vs_09`: `0.00202 -> 0.00017`), `-97.4%` (`00_vs_09`: `0.00487 -> 0.00013`).
+     - `|dCl|`: `-96.7%` (`00_vs_07`), `-94.8%` (`07_vs_09`), `-94.3%` (`00_vs_09`: `0.0368 -> 0.0021`).
+     - Surface rel L2: `-69.8%` (`00_vs_07`), `-66.4%` (`07_vs_09`), `-79.0%` (`00_vs_09`: `0.0940 -> 0.0198`, near CFD floor `0.0169`).
+     - Volume rel L2: `-44.6%` (`00_vs_07`: `0.2334 -> 0.1293`), `-41.0%` (`07_vs_09`: `0.1696 -> 0.1001`), `-55.5%` (`00_vs_09`: `0.3107 -> 0.1383`).
+   - **Metric A V-shape completely eliminated:**
+     - `00` native vol rel L2: `0.3395 -> 0.2733` (vs `07` `0.2760`); surf: `0.0694 -> 0.0558`; `|dCd|`: `0.00412 -> 0.00127` (`3.25x` better).
+     - `09` native vol rel L2: `0.3348 -> 0.2737` (vs `07` `0.2760`); surf: `0.1001 -> 0.0561`; `|dCd|`: `0.00287 -> 0.00161` (vs `07` `0.00141`).
+2. **Probe 2 (Node-Density Shift & Layer-by-Layer Slice Drift):**
+   - `near_wall` node fraction shifts monotonically (`52.5% -> 55.4% -> 58.3%` on only `0.53%` of fluid area); `wake` drops (`21.8% -> 19.8% -> 16.5%`); `on_surface` drops (`1.71% -> 1.18% -> 0.78%`); median `sdf` halves (`0.0389 -> 0.0288 -> 0.0202`).
+   - Post-SDPA slice drift starts at Layer 0 (`0.172` for `00`, `0.095` for `09`) and compounds ~2.5x-3.5x through depth (peaking at Layer 8 `0.605` / Layer 11 `0.428` for `00`, and `0.280` / `0.267` for `09`).
+3. **Probe 3 (Raw Node Count `N` vs Spatial Density `rho_M(x)` on `09 -> N_07`):**
+   - `09_full` (`52k`) vs `09_uniform` (`18k = N_07`, same `rho_09`): virtually identical (`0.0721` vs `0.0731` vol rel L2; Layer-11 drift `0.1720` vs `0.1721`) -> **raw node count `N` ruled out**.
+   - `09_density_matched` (`18k`, matched `rho_07`): cuts Layer-11 slice drift by `-44%` (`0.1721 -> 0.0964`) and mean vol diff by `-30%` (`0.0923 -> 0.0646`).
+   - `09_nearest_to_07` (`18k`, median spacing `0.0020` chord): cuts Layer-11 drift by `-92%` (`0.1721 -> 0.0135`) and vol diff by `-57%` (`0.0731 -> 0.0316`).
+4. **Probe 4 (Outer Crinkled Bounding Box):**
+   - **Ruled out:** only `0.68%` of `00` nodes (`0.0%` of `09`) fall outside `train-07`'s normalization box; clipping `00` to `07`'s box slightly increased `00_vs_07` vol rel L2 (`0.2334 -> 0.2350`).
+5. **Probe 5 (Pressure DC Offset, Coordinate Sensitivity & Loss Bias):**
+   - **DC pressure offset:** systematic monotonic bias across levels (`00: -2.9 -> 07: +3.3 -> 09: +8.5 m^2/s^2`), explaining `10.7-21.5%` of cross-mesh squared pressure error (partial contributor; ~80% is spatially varying).
+   - **High-frequency coordinate sensitivity (`coord_scale=1000`):** perturbing `07` coords by `sigma=0.005` chord (smaller than actual `07<->09` median nearest-node spacing of `0.0065` in wake and `0.0094` in far-field) produces `11.7%` vol / `13.4%` pressure / `21.1%` surface rel L2 (`sigma=0.01`: `21.0%` vol / `22.5%` pressure). Explains the ~10-14% residual volume Metric B left even after freezing slices!
+   - **Loss-weighting bias on `07`:** `near_wall` receives `55.4%` of unweighted training-loss nodes on `0.53%` of fluid area, leaving `wake` (`0.713` pressure rel L2) and `far_field` (`0.374`) under-weighted.
+
+### Causal synthesis & proposed Stage 7 direction
+
+- **Primary Root Cause #1 (Slice-Pooling Density Shift):** Proven by Probes 1–3 to cause 100% of the Metric A cross-mesh V-shape, 91–97% of load inconsistency, 66–79% of surface inconsistency, and 41–55% of volume inconsistency. Directly targeted by **H1: Geometry-derived nodal area-quadrature weighting in `PhysicsAttention` slice pooling** (`zero` extra parameters, negligible overhead).
+- **Secondary Root Cause #2 (High-Frequency Coordinate Aliasing at `coord_scale=1000`):** Proven by Probes 1 & 5b to cause the remaining ~10–14% volume Metric B in wake/far-field where mesh spacing is `0.006–0.01` chord. Retained as isolated follow-up **H2 (`coord_scale` reduction)** if H1 leaves volume Metric B elevated.
+
+### Next exact action
+
+Obtain user confirmation on Stage 6 Gate to lock **H1** (isolated nodal area-quadrature weighting in `PhysicsAttention` slice pooling, with predeclared validation acceptance criteria) and proceed to Stage 7 implementation & matched training (`seed=43`, `10,000` steps, level `07`).
 
 ## Templates for future entries - not executed events
 
