@@ -210,6 +210,9 @@ def predict_physical_fields(
     fixed_fidelity: float,
     device: torch.device,
     autocast_bf16: bool,
+    *,
+    quadrature_sdf_beta: float = 0.0,
+    quadrature_sdf_delta: float = 1e-4,
 ) -> NDArray[np.float64]:
     """Run full-mesh inference with frozen conditioning and return physical fields ``(N, 5)``."""
     coords, features, _ = normalizer.normalize_sample(sample)
@@ -220,13 +223,18 @@ def predict_physical_fields(
 
     model_kwargs = {}
     if getattr(model.config, "use_area_quadrature", False):
-        w = nodal_area_weights(sample.coords, sample.connectivity)
-        total = w.sum()
-        if not np.isfinite(w).all() or not np.isfinite(total) or total <= 0.0:
+        raw = nodal_area_weights(sample.coords, sample.connectivity)
+        if quadrature_sdf_beta > 0.0:
+            sdf = np.asarray(sample.sdf, dtype=np.float64).reshape(-1)
+            raw = raw * np.power(
+                np.maximum(sdf, 0.0) + quadrature_sdf_delta, -quadrature_sdf_beta
+            )
+        total = raw.sum()
+        if not np.isfinite(raw).all() or not np.isfinite(total) or total <= 0.0:
             raise ValueError(
                 f"Invalid nodal area weights for {sample.sample_id}/{sample.fidelity_id}."
             )
-        w_norm = (w / total).astype(np.float32)
+        w_norm = (raw / total).astype(np.float32)
         model_kwargs["node_weights"] = torch.from_numpy(w_norm).unsqueeze(0).to(device)
 
     with torch.autocast(
@@ -634,6 +642,9 @@ def _plot_representative_fields_and_surface(
     out_path: Path,
     run_id: str,
     partition: str,
+    *,
+    quadrature_sdf_beta: float,
+    quadrature_sdf_delta: float,
 ) -> None:
     """Plot shared-colorbar u_x fields, |error| maps, and surface p(s)/wss_x(s) curves."""
     levels = ("00", "07", "09")
@@ -677,7 +688,14 @@ def _plot_representative_fields_and_surface(
             )
             samples[lvl] = smp
             preds[lvl] = predict_physical_fields(
-                model, smp, normalizer, fixed_fidelity, device, autocast_bf16
+                model,
+                smp,
+                normalizer,
+                fixed_fidelity,
+                device,
+                autocast_bf16,
+                quadrature_sdf_beta=quadrature_sdf_beta,
+                quadrature_sdf_delta=quadrature_sdf_delta,
             )
             gts[lvl] = sample_physical_targets(smp)
 
@@ -1035,6 +1053,9 @@ def run_stage5_evaluation(
 
     # Load frozen best checkpoint strictly on CPU first, then move to target device.
     checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
+    training_config = {**run_record.get("config", {}), **checkpoint.get("config", {})}
+    quadrature_sdf_beta = float(training_config.get("quadrature_sdf_beta", 0.0))
+    quadrature_sdf_delta = float(training_config.get("quadrature_sdf_delta", 1e-4))
     # Stage 4 checkpoints without quadrature keys use the unweighted config defaults.
     model_config = TransolverConfig(**checkpoint["model_config"])
     model = AirfoilTransolver(model_config)
@@ -1124,7 +1145,14 @@ def run_stage5_evaluation(
             )
             samples[lvl] = smp
             preds[lvl] = predict_physical_fields(
-                model, smp, normalizer, fixed_fidelity, torch_device, autocast_bf16
+                model,
+                smp,
+                normalizer,
+                fixed_fidelity,
+                torch_device,
+                autocast_bf16,
+                quadrature_sdf_beta=quadrature_sdf_beta,
+                quadrature_sdf_delta=quadrature_sdf_delta,
             )
             gts[lvl] = sample_physical_targets(smp)
 
@@ -1279,6 +1307,8 @@ def run_stage5_evaluation(
         out_path=fig_rep_path,
         run_id=run_id,
         partition=partition,
+        quadrature_sdf_beta=quadrature_sdf_beta,
+        quadrature_sdf_delta=quadrature_sdf_delta,
     )
     _plot_load_scatter(
         metric_a_by_level,
@@ -1317,6 +1347,8 @@ def run_stage5_evaluation(
             "checkpoint_best_step": int(checkpoint.get("best_step", 0)),
             "checkpoint_best_val_loss": float(checkpoint.get("best_val_loss", 0.0)),
             "model_config": dict(checkpoint["model_config"]),
+            "quadrature_sdf_beta": quadrature_sdf_beta,
+            "quadrature_sdf_delta": quadrature_sdf_delta,
             "trainable_parameters": count_parameters(model),
             "git": git_provenance(),
         },

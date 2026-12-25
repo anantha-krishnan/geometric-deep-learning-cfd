@@ -63,6 +63,24 @@ class TrainConfig:
     use_area_quadrature: bool = False
     quadrature_eps: float = 1e-15
     coord_scale: float = 1000.0
+    quadrature_sdf_beta: float = 0.0
+    quadrature_sdf_delta: float = 1e-4
+
+    def __post_init__(self) -> None:
+        if (
+            not math.isfinite(self.quadrature_sdf_beta)
+            or self.quadrature_sdf_beta < 0.0
+        ):
+            raise ValueError("quadrature_sdf_beta must be finite and nonnegative")
+        if (
+            not math.isfinite(self.quadrature_sdf_delta)
+            or self.quadrature_sdf_delta <= 0.0
+        ):
+            raise ValueError("quadrature_sdf_delta must be finite and positive")
+        if self.quadrature_sdf_beta > 0.0 and not self.use_area_quadrature:
+            raise ValueError(
+                "Positive quadrature_sdf_beta requires use_area_quadrature"
+            )
 
 
 def seed_everything(seed: int) -> None:
@@ -358,6 +376,8 @@ def run_training(
             "use_area_quadrature": TrainConfig.use_area_quadrature,
             "quadrature_eps": TrainConfig.quadrature_eps,
             "coord_scale": TrainConfig.coord_scale,
+            "quadrature_sdf_beta": TrainConfig.quadrature_sdf_beta,
+            "quadrature_sdf_delta": TrainConfig.quadrature_sdf_delta,
             **saved["config"],
         }
         if any(
@@ -408,6 +428,8 @@ def run_training(
     model_config = replace(
         model_config, gradient_checkpointing=config.gradient_checkpointing
     )
+    if config.quadrature_sdf_beta > 0.0 and not model_config.use_area_quadrature:
+        raise ValueError("Positive quadrature_sdf_beta requires model area quadrature")
     if saved_model_config is not None and saved_model_config != model_config:
         raise ValueError("Resume model config differs from the checkpoint")
     provenance = git_provenance()
@@ -431,7 +453,12 @@ def run_training(
 
     seed_everything(config.seed)
     train_set = AirfoilMeshDataset(
-        train_samples, normalizer, max_nodes=None, fixed_fidelity=config.fixed_fidelity
+        train_samples,
+        normalizer,
+        max_nodes=None,
+        fixed_fidelity=config.fixed_fidelity,
+        quadrature_sdf_beta=config.quadrature_sdf_beta,
+        quadrature_sdf_delta=config.quadrature_sdf_delta,
     )
     val_loader = DataLoader(
         AirfoilMeshDataset(
@@ -439,6 +466,8 @@ def run_training(
             normalizer,
             max_nodes=None,
             fixed_fidelity=config.fixed_fidelity,
+            quadrature_sdf_beta=config.quadrature_sdf_beta,
+            quadrature_sdf_delta=config.quadrature_sdf_delta,
         ),
         batch_size=1,
         shuffle=False,

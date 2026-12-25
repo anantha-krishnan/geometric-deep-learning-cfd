@@ -2,7 +2,7 @@
 
 import json
 from dataclasses import replace
-from math import sqrt
+from math import isclose, sqrt
 from pathlib import Path
 from unittest.mock import patch
 
@@ -12,7 +12,7 @@ import torch
 from data.dataset import AirfoilMeshDataset, collate_airfoil_batch
 from data.hdf5_io import AirfoilSample
 from data.normalization import AirfoilNormalizer
-from physics.quadrature import nodal_area_weights
+from physics.quadrature import sdf_compensated_area_weights
 
 from train import AirfoilRelL2Loss
 
@@ -125,7 +125,10 @@ def test_collation_preserves_valid_entries_and_metadata() -> None:
         _meshed_sample([0, 1, 2, 3], "case-a", 0.25),
         _meshed_sample([4, 5, 6], "case-b", 0.75),
     ]
-    with patch("data.dataset.nodal_area_weights", wraps=nodal_area_weights) as area:
+    with patch(
+        "data.dataset.sdf_compensated_area_weights",
+        wraps=sdf_compensated_area_weights,
+    ) as area:
         dataset = AirfoilMeshDataset(samples, AirfoilNormalizer.fit(samples))
         assert area.call_count == len(samples)
         items = [dataset[0], dataset[1]]
@@ -195,6 +198,63 @@ def test_dataset_keeps_positive_mass_when_subsampling_isolated_nodes() -> None:
     with patch("data.dataset.np.random.choice", side_effect=[np.array([3]), 1]):
         item = dataset[0]
     torch.testing.assert_close(item["node_weights"], torch.ones(1))
+
+
+def test_dataset_sdf_compensated_quadrature_weights_and_padding() -> None:
+    sample_a = replace(
+        _meshed_sample([0, 1, 2, 3], "case-a", 0.25),
+        sdf=np.array([[0.0], [0.25], [0.5], [1.0]], dtype=np.float64),
+    )
+    sample_b = replace(
+        _meshed_sample([4, 5, 6], "case-b", 0.75),
+        sdf=np.array([[0.0], [0.5], [1.0]], dtype=np.float64),
+    )
+    samples = [sample_a, sample_b]
+    normalizer = AirfoilNormalizer.fit(samples)
+
+    ds_raw = AirfoilMeshDataset(
+        samples,
+        normalizer,
+        quadrature_sdf_beta=0.0,
+        quadrature_sdf_delta=1e-4,
+    )
+    ds_comp = AirfoilMeshDataset(
+        samples,
+        normalizer,
+        quadrature_sdf_beta=1.0,
+        quadrature_sdf_delta=1e-4,
+    )
+
+    comp_items = [ds_comp[0], ds_comp[1]]
+    raw_items = [ds_raw[0], ds_raw[1]]
+    for raw_item, comp_item in zip(raw_items, comp_items, strict=True):
+        weights = comp_item["node_weights"]
+        assert weights.shape == (comp_item["n_nodes"],)
+        assert weights.dtype == torch.float32 and weights.device.type == "cpu"
+        assert torch.isfinite(weights).all() and (weights >= 0.0).all()
+        assert abs(weights.sum().item() - 1.0) < 1e-6
+
+        raw_ratio = (
+            raw_item["node_weights"][0].item() / raw_item["node_weights"][-1].item()
+        )
+        comp_ratio = weights[0].item() / weights[-1].item()
+        assert comp_ratio > raw_ratio * 1000.0
+        assert isclose(comp_ratio / raw_ratio, (1.0 + 1e-4) / 1e-4, rel_tol=1e-4)
+
+    batch = collate_airfoil_batch(comp_items)
+    mask = batch["node_mask"]
+    padded_weights = batch["node_weights"]
+    assert padded_weights.shape == mask.shape and padded_weights.dtype == torch.float32
+    assert torch.equal(padded_weights[~mask], torch.zeros_like(padded_weights[~mask]))
+    torch.testing.assert_close(
+        padded_weights[mask],
+        torch.cat([item["node_weights"] for item in comp_items]),
+    )
+
+    with pytest.raises(ValueError, match="quadrature_sdf_delta"):
+        AirfoilMeshDataset([], normalizer, quadrature_sdf_delta=0.0)
+    with pytest.raises(ValueError, match="quadrature_sdf_beta"):
+        AirfoilMeshDataset([], normalizer, quadrature_sdf_beta=-1.0)
 
 
 def test_relative_l2_matches_physical_case_means_and_ignores_padding() -> None:

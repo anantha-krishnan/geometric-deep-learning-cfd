@@ -7,7 +7,7 @@ from typing import TypedDict
 import numpy as np
 import torch
 from numpy.typing import NDArray
-from physics.quadrature import nodal_area_weights
+from physics.quadrature import sdf_compensated_area_weights
 from torch.nn.utils.rnn import pad_sequence
 from torch.utils.data import Dataset
 
@@ -52,9 +52,15 @@ class AirfoilMeshDataset(Dataset[AirfoilMeshItem]):
         normalizer: AirfoilNormalizer,
         max_nodes: int | None = None,
         fixed_fidelity: float | None = None,
+        quadrature_sdf_beta: float = 0.0,
+        quadrature_sdf_delta: float = 1e-4,
     ) -> None:
         if max_nodes is not None and max_nodes <= 0:
             raise ValueError("max_nodes must be positive")
+        if not np.isfinite(quadrature_sdf_delta) or quadrature_sdf_delta <= 0.0:
+            raise ValueError("quadrature_sdf_delta must be finite and positive")
+        if not np.isfinite(quadrature_sdf_beta) or quadrature_sdf_beta < 0.0:
+            raise ValueError("quadrature_sdf_beta must be finite and nonnegative")
         self.samples = [
             sample
             if isinstance(sample, AirfoilSample)
@@ -63,7 +69,13 @@ class AirfoilMeshDataset(Dataset[AirfoilMeshItem]):
         ]
         self._node_weights: list[NDArray[np.float32]] = []
         for sample in self.samples:
-            w = nodal_area_weights(sample.coords, sample.connectivity)
+            w = sdf_compensated_area_weights(
+                sample.coords,
+                sample.connectivity,
+                sample.sdf,
+                beta=quadrature_sdf_beta,
+                delta=quadrature_sdf_delta,
+            )
             total = w.sum()
             if (
                 not np.isfinite(w).all()
@@ -79,6 +91,8 @@ class AirfoilMeshDataset(Dataset[AirfoilMeshItem]):
         self.normalizer = normalizer
         self.max_nodes = max_nodes
         self.fixed_fidelity = fixed_fidelity
+        self.quadrature_sdf_beta = quadrature_sdf_beta
+        self.quadrature_sdf_delta = quadrature_sdf_delta
 
     def __len__(self) -> int:
         return len(self.samples)

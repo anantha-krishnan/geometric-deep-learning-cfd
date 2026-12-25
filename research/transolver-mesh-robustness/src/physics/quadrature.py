@@ -71,6 +71,49 @@ def nodal_area_weights(
     return weights
 
 
+def sdf_compensated_area_weights(
+    coords: NDArray[np.float64],
+    connectivity: NDArray[np.int64],
+    sdf: NDArray[np.float64],
+    beta: float = 1.0,
+    delta: float = 1e-4,
+) -> NDArray[np.float64]:
+    """Compute SDF-compensated nodal area weights ``a_i * (max(sdf_i, 0) + delta)^(-beta)``.
+
+    Args:
+        coords: Node coordinates of shape ``(N, 2)`` (or ``(N, >=2)``).
+        connectivity: Triangle vertex indices of shape ``(T, 3)``.
+        sdf: Signed distance values of shape ``(N,)`` or ``(N, 1)``.
+        beta: Nonnegative distance compensation exponent; ``0.0`` recovers raw nodal area.
+        delta: Strictly positive regularization floor added to ``max(sdf, 0)``.
+
+    Returns:
+        Nonnegative compensated nodal area weights of shape ``(N,)`` in ``float64``.
+    """
+    if not np.isfinite(delta) or delta <= 0.0:
+        raise ValueError(f"delta must be finite and strictly positive, got {delta}.")
+    if not np.isfinite(beta) or beta < 0.0:
+        raise ValueError(f"beta must be finite and nonnegative, got {beta}.")
+
+    raw_area = nodal_area_weights(coords, connectivity)
+    if beta == 0.0:
+        return raw_area
+
+    sdf_arr = np.asarray(sdf, dtype=np.float64)
+    sdf_1d = sdf_arr.reshape(-1)
+    if sdf_1d.shape != (raw_area.shape[0],):
+        raise ValueError(
+            f"sdf must have {raw_area.shape[0]} elements matching coords, got shape {sdf_arr.shape}."
+        )
+    if not np.all(np.isfinite(sdf_1d)):
+        raise ValueError("sdf must be finite.")
+
+    return np.asarray(
+        raw_area * np.power(np.maximum(sdf_1d, 0.0) + float(delta), -float(beta)),
+        dtype=np.float64,
+    )
+
+
 def _validate_weighted_inputs(
     pred: NDArray[np.float64],
     ref: NDArray[np.float64],

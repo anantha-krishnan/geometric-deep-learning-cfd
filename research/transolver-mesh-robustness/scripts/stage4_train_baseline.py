@@ -64,6 +64,18 @@ def main() -> int:
     )
     parser.add_argument("--quadrature-eps", type=float, default=defaults.quadrature_eps)
     parser.add_argument(
+        "--quadrature-sdf-beta",
+        type=float,
+        default=defaults.quadrature_sdf_beta,
+        help="SDF compensation exponent; positive values require --use-area-quadrature.",
+    )
+    parser.add_argument(
+        "--quadrature-sdf-delta",
+        type=float,
+        default=defaults.quadrature_sdf_delta,
+        help="Positive offset for raw SDF in quadrature compensation.",
+    )
+    parser.add_argument(
         "--coord-scale",
         type=float,
         default=defaults.coord_scale,
@@ -134,6 +146,8 @@ def main() -> int:
         log_every=args.log_every,
         use_area_quadrature=args.use_area_quadrature,
         quadrature_eps=args.quadrature_eps,
+        quadrature_sdf_beta=args.quadrature_sdf_beta,
+        quadrature_sdf_delta=args.quadrature_sdf_delta,
         coord_scale=args.coord_scale,
     )
     out_dir = args.out_dir or ROOT / "artifacts" / "stage4_baseline" / config.run_id

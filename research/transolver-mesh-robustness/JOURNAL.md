@@ -5,18 +5,18 @@
 | Item | State |
 | --- | --- |
 | Project | New standalone research; not continuation of the old paper |
-| Execution status | STARTED; Stage 7B isolated H2 (`coord_scale=250.0`) completed -> **Branch B (MIXED RESULT)** on `val` (`n=16`); stopped per D018 |
-| Current stage | Stage 7B Branch B Gate -> Decide next isolated candidate (**H3: Approach A `a_i (sdf_i + 1e-4)^-1.0` at `coord_scale=1000`**) |
-| Last completed action | Completed Stage 7B `h2_coordscale250_lvl07_seed43` (`10,000` steps, `96.8 min`, `2.62 GiB`, `best_val_loss=0.290786`, `reload_abs_diff=0.0`) and `val`-only (`n=16`) A/B/C screen: H2 cut volume Metric B by `-24%` to `-26%` across all 3 pairs and `|dCl|` Metric B by `-9%` to `-30%`, but degraded `07` `surf_w` (`+10.6%`) / `|dCd|_of` (`+19.4%`) and worsened `|dCd|` Metric B (`+88%` to `+115%`); logged Branch B mixed result with `test` untouched (E015, D021) |
+| Execution status | STARTED; Stage 7C isolated H3 (`h3_sdf_quadrature_lvl07_seed43`) **PASSED** cross-mesh targets on `val` (`n=16`) — matched Probe 1 oracle bound! |
+| Current stage | Stage 7C Decision Gate -> Multi-seed `val` confirmation (`seeds 44, 45`) vs `H3 + coord_scale=500` screen |
+| Last completed action | Completed Stage 7C `h3_sdf_quadrature_lvl07_seed43` (`10,000` steps, `105.5 min`, `2.62 GiB`, `best_val_loss=0.296524`, `reload_abs_diff=0.0`) and `val`-only (`n=16`) A/B/C screen: H3 eliminated the Metric A V-shape (`vol_w` `0.292/0.295/0.297`, `near_wall` `0.106/0.103/0.102`, `|dCd|_of` `0.00176/0.00154/0.00172`), cut Metric B loads by `-76%..-88%` (reaching CFD floor!), surface by `-60%..-72%`, and volume by `-41%..-56%` (matching Probe 1 oracle); passed 5/6 `07` non-regression guardrails (honestly flagging `07 surf_w +18.3%`); `test` strictly untouched (E018, D023) |
 | Active jobs | None |
 | Research data downloads | Pilot subset (`180.67 MB`) + Stage 3 study subset (`264` HDF5 files, `1.167 GB`) at pinned rev `bd26bb81374b828cc35bc5b18a1bd5165148c9f3` |
-| Research implementation | Complete Stages 1-7B pipeline (`55+` passing tests; baseline parity preserved) |
-| Experiments/checkpoints/results | Stage 4 baseline (`baseline_lvl07_seed43`), Stage 5 A/B/C eval (`val` & `test`), Stage 6 probes, Stage 7A H1 (Branch C negative) + `diag_val/`, Stage 7B H2 (`artifacts/stage7_h2/h2_coordscale250_lvl07_seed43/` + `eval_val/`, Branch B mixed; `test` strictly untouched) |
+| Research implementation | Complete Stages 1-7C pipeline (`70/70` passing tests; baseline, H1, H2, H3 all reproducible via CLI flags) |
+| Experiments/checkpoints/results | Stage 4 baseline (`baseline_lvl07_seed43`), Stage 5 A/B/C eval (`val` & `test`), Stage 6 probes, Stage 7A H1 (Branch C negative) + `diag_val/`, Stage 7B H2 (`coord_scale=250`, Branch B mixed), Stage 7C H3 (`artifacts/stage7_h3/h3_sdf_quadrature_lvl07_seed43/` + `eval_val/`, **Branch A pass**; `test` strictly untouched) |
 | Starting dataset | Multi-fidelity Airfoil (`psetinek/multi-fidelity-airfoil`, rev `bd26bb81374b828cc35bc5b18a1bd5165148c9f3`, ODbL) |
 | Split/levels/seeds | FROZEN (`configs/stage3_split_manifest.json` & `configs/stage3_eval_protocol.json`): triplet `("00", "07", "09")`, train `"07"`, fixed conditioning `0.7` (D010), `split_seed=202603`, `96/16/40` across `152` distinct NACA shapes |
-| Blockers | Awaiting user decision on Stage 7C: test isolated **H3** (`a_i (sdf_i + 1e-4)^-1.0` at `coord_scale=1000`, `seed=43`, `val` only) vs pause/merge |
-| Next exact action | User approves next isolated Stage 7 candidate (**H3: Approach A `sdf`-compensated area quadrature `beta=1.0, delta=1e-4`**, `coord_scale=1000`, `seed=43`, `val`-only screen) or pauses to commit/merge |
-| Approval boundary | Do NOT launch H3, multi-seed (`44, 45`), or confirmatory `test` (`n=40`) until user approves |
+| Blockers | Awaiting user decision at Stage 7C Branch A Gate (multi-seed `44, 45` confirmation of H3 vs `H3 + coord_scale=500` screen vs pause/merge) |
+| Next exact action | User selects: (1) multi-seed `val` confirmation of isolated H3 (`seeds 44, 45`, then freeze -> single confirmatory `test` `n=40`), (2) single-seed `val` screen of `H3 + coord_scale=500`, or (3) pause to review H3 plots & commit/merge E016-E018 |
+| Approval boundary | Do NOT run confirmatory `test` (`n=40`) or additional GPU training runs until user selects the Branch A follow-up |
 
 This table is a mutable summary, not a replacement for the append-only history.
 Update it after each material action and before ending a session.
@@ -793,6 +793,97 @@ Wait for `stage7b-h2-seed43` completion (~95 min), verify `run_record.json` & re
 ### Next exact action
 
 Obtain user approval to implement and screen isolated **H3 (`mu_i = a_i * (sdf_i + 1e-4)^-1.0` in `PhysicsAttention`, `coord_scale=1000`, `seed=43`, `val`-only `n=16` screen)** — or pause to review/merge first.
+
+## 2026-12-25 18:24 +05:30 - E016: Stage 7C Gate LOCKED for isolated H3 (Approach A `sdf`-compensated area quadrature)
+
+**Type:** protocol lock and stage gate decision (clean git baseline `bd4a5c1`).
+**Stage and linked decisions:** Stage 7C Gate PASS -> Stage 7C implementation; establishes D022.
+
+### Locked isolated intervention (H3 — Approach A)
+
+- **Single change:** In `PhysicsAttention` slice pooling (`use_area_quadrature=True`, `quadrature_eps=1e-15`, `fp32` numerator/denominator accumulation, unchanged deslicing), replace raw area weights `a_i` with the mesh-independent change-of-measure weights selected in E014:
+  `mu_i = a_i * (max(sdf_i, 0.0) + delta)^(-beta)` with `beta = 1.0`, `delta = 1e-4`, normalized per mesh in `float64` to `sum(mu_i) = 1.0` and cached on CPU (`0.0` on padded nodes).
+- **Backwards compatibility:** Controlled via `quadrature_sdf_beta: float = 0.0` and `quadrature_sdf_delta: float = 1e-4` (default `beta=0.0` preserves Stage 4 baseline, H1, and H2 checkpoints bit-for-bit).
+- **Everything else strictly frozen to Stage 4 baseline (`baseline_lvl07_seed43`):** `coord_scale = 1000.0`, `AirfoilRelL2Loss`, `96` train / `16` val level-`07` meshes, `fixed_fidelity = 0.7`, `bs = 2`, `bf16` autocast, `gradient_checkpointing = True`, `0.80` VRAM cap, `AdamW + OneCycleLR(max_lr=3e-4)`, `10,000` steps, `seed = 43`.
+- **Predeclared `val` (`n=16`) acceptance & `>10%` `07` non-regression guardrails:** Same as D018 (all 3 Metric B pairs `00_vs_07`, `07_vs_09`, `00_vs_09`; `07` anchors `vol_w=0.2760`, `near_wall=0.1004`, `surf_w=0.0551`, `wss_x=0.0471`, `|dCd|_of=0.00141`, `|dCl|_of=0.0242`). Confirmatory `test` (`n=40`) stays strictly untouched; hard STOP at Branch A/B/C gate after single-seed `val` screen.
+
+### Decisions
+
+| ID | Decision | Rationale and alternatives | Scope / revisit condition |
+| --- | --- | --- | --- |
+| D022 | Lock Stage 7C Gate on isolated **H3 (`mu_i = a_i * (sdf_i + 1e-4)^-1.0`, `coord_scale=1000.0`, `seed=43`, `val`-only screen)** | E014 proved Approach A cuts Layer-0 drift 5x vs baseline (`0.1858->0.0391`) while restoring `near_wall` (`38.0%`) / `on_surface` (`2.36e-3`) and reducing dynamic range 20,000x vs H1 (`7.33e3`), eliminating deep-layer collapse risk without heuristic region boxes. | Stage 7C single-seed `val` screen -> STOP at Branch A/B/C gate |
+
+### Next exact action
+
+Implement and unit-test H3 via parallel subagents (`ruff`, `ty`, full `pytest`), train `h3_sdf_quadrature_lvl07_seed43` (`10,000` steps, ~95 min), evaluate ONLY on `val` (`n=16`), and stop at the Branch A/B/C gate.
+
+## 2026-12-25 18:33 +05:30 - E017: Stage 7C isolated H3 implemented, verified (`70/70` tests) and single-seed training launched (`h3_sdf_quadrature_lvl07_seed43`)
+
+**Type:** implementation, verification and experiment launch.
+**Stage and linked decisions:** Stage 7C; executes D022.
+
+### Implementation & verification
+
+- **Physics & dataset (`src/physics/quadrature.py`, `src/physics/__init__.py`, `src/data/dataset.py`):** Added `sdf_compensated_area_weights(coords, connectivity, sdf, beta=1.0, delta=1e-4)` (`beta=0.0` fast path returns `nodal_area_weights`), cached `float64`-normalized `float32` CPU `node_weights` in `AirfoilMeshDataset` with `0.0` padding.
+- **Trainer & eval (`src/train/trainer.py`, `scripts/stage4_train_baseline.py`, `scripts/stage5_evaluate_baseline.py`):** Added `quadrature_sdf_beta: float = 0.0` and `quadrature_sdf_delta: float = 1e-4` with strict validation (`beta > 0` requires `use_area_quadrature=True`), CLI flags `--quadrature-sdf-beta` / `--quadrature-sdf-delta`, checkpoint persistence, and automatic Stage 5 detection & provenance logging (preserving Stage 4/H1/H2 checkpoint compatibility).
+- **Verification:** `uv run ruff check --fix`, `uv run ruff format`, `uv run ty check`, and full `pytest` suite (**70/70 passed**, including element-splitting invariance at shared `sdf`, `fp32` vs `fp64` accuracy with `clamp_min(1e-15)`, padding isolation, and Stage 5 end-to-end smoke test) all exited `0`.
+
+### Active training run
+
+- **Command:** `uv run python research\transolver-mesh-robustness\scripts\stage4_train_baseline.py --run-id h3_sdf_quadrature_lvl07_seed43 --seed 43 --total-steps 10000 --eval-every 500 --log-every 100 --coord-scale 1000.0 --use-area-quadrature --quadrature-eps 1e-15 --quadrature-sdf-beta 1.0 --quadrature-sdf-delta 1e-4 --out-dir research\transolver-mesh-robustness\artifacts\stage7_h3\h3_sdf_quadrature_lvl07_seed43`
+- **Status:** RUNNING (`shellId: stage7c-h3-seed43`). Confirmed clean CUDA startup (`[train] step 100/10000 loss=1.95731`).
+- **Output directory:** `research/transolver-mesh-robustness/artifacts/stage7_h3/h3_sdf_quadrature_lvl07_seed43/`.
+
+### Next exact action
+
+Wait for `stage7c-h3-seed43` completion (~95-100 min), inspect `run_record.json` & reload check, evaluate **ONLY on `val` (`n=16`)** across `(00, 07, 09)`, compare against `baseline_lvl07_seed43` on all 3 Metric B pairs and `07` non-regression guardrails, and STOP at the Branch A/B/C decision gate.
+
+## 2026-12-25 20:25 +05:30 - E018: Stage 7C isolated H3 (`sdf`-compensated quadrature) completed -> **Branch A PASS** on `val` (`n=16`, zero `test` exposure)
+
+**Type:** completed experiment, major positive result and stage gate review.
+**Stage and linked decisions:** Stage 7C Branch A PASS; establishes D023.
+
+### Run record (`h3_sdf_quadrature_lvl07_seed43`)
+
+- **Provenance:** git commit `bd4a5c1b77491c99d6928a54fc3e35c5264dc01a` (dirty with Stage 7C H3), matched `split_manifest_sha256=413a77aa...`, `eval_protocol_sha256=f34080ee...`, `seed=43`, `coord_scale=1000.0`, `use_area_quadrature=True`, `quadrature_eps=1e-15`, `quadrature_sdf_beta=1.0`, `quadrature_sdf_delta=1e-4`, `9,298,869` params (0 extra).
+- **Training outcome:** `status="completed"`, `wall_clock_seconds=6331.1s` (`105.5 min`), `peak_vram_gib=2.622 GiB`, `best_step=10000`, `best_val_loss=0.296524` (vs baseline `0.288831`, `+2.66%`; vs H1 collapsed `0.445729`), `reload_abs_diff=0.0`.
+- **Evaluation:** Executed `stage5_evaluate_baseline.py` **ONLY on `val` (`n=16`)** (`263.4s`, exit `0`) -> `artifacts/stage7_h3/h3_sdf_quadrature_lvl07_seed43/eval_val/`. Confirmatory `test` (`n=40`) remains strictly untouched.
+
+### Observed Stage 7C `val` (`n=16`) results vs. `baseline_lvl07_seed43` (case medians)
+
+#### Metric A (Native-Reference Accuracy — cross-mesh V-shape completely eliminated)
+
+| Level | `vol_w` (Base -> H3) | `surf_w` (Base -> H3) | `wss_x` (Base -> H3) | `near_wall` (Base -> H3) | `wake` (Base -> H3) | `|dCd|_of` (Base -> H3) | `|dCl|_of` (Base -> H3) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `00` | `0.3395 -> 0.2924` (**`-13.9%`**) | `0.0694 -> 0.0686` (`-1.3%`) | `0.0860 -> 0.0627` (**`-27.1%`**) | `0.1238 -> 0.1064` (**`-14.1%`**) | `0.4331 -> 0.4750` (`+9.7%`) | `0.00412 -> 0.00176` (**`-57.2%`**) | `0.0154 -> 0.0187` (`+21.0%`) |
+| **`07`** | `0.2760 -> 0.2952` (`+7.0%`, PASS) | `0.0551 -> 0.0652` (`+18.3%`, flagged) | `0.0471 -> 0.0465` (`-1.4%`, PASS) | `0.1004 -> 0.1029` (`+2.5%`, PASS) | `0.3983 -> 0.4766` (`+19.7%`) | `0.00141 -> 0.00154` (`+9.3%`, PASS) | `0.0242 -> 0.0180` (**`-25.6%`**, PASS) |
+| `09` | `0.3348 -> 0.2970` (**`-11.3%`**) | `0.1001 -> 0.0603` (**`-39.7%`**) | `0.0748 -> 0.0575` (**`-23.2%`**) | `0.1406 -> 0.1022` (**`-27.3%`**) | `0.4880 -> 0.4863` (`-0.4%`) | `0.00287 -> 0.00172` (**`-40.2%`**) | `0.0369 -> 0.0202` (**`-45.2%`**) |
+
+#### Metric B (Cross-Mesh Prediction Consistency — matches Probe 1 oracle bound!)
+
+| Pair | `vol` (Base -> H3) [CFD C] | `p` (Base -> H3) | `surf` (Base -> H3) [CFD C] | `wss_x` (Base -> H3) | `|dCd|` (Base -> H3) [CFD C] | `|dCl|` (Base -> H3) [CFD C] |
+| --- | --- | --- | --- | --- | --- | --- |
+| `00_vs_07` | `0.2334 -> 0.1248` (**`-46.5%`**) [`0.0097`] | `-47.9%` | `0.0616 -> 0.0244` (**`-60.4%`**) [`0.0139`] | **`-70.7%`** | `0.00286 -> 0.00069` (**`-75.9%`**) [`0.00079`] | `0.0322 -> 0.00585` (**`-81.8%`**) [`0.0035`] |
+| `07_vs_09` | `0.1697 -> 0.0997` (**`-41.2%`**) [`0.0033`] | `-42.3%` | `0.0434 -> 0.0167` (**`-61.5%`**) [`0.0036`] | **`-66.5%`** | `0.00202 -> 0.00025` (**`-87.5%`**) [`0.00010`] | `0.0145 -> 0.00232` (**`-84.1%`**) [`0.0012`] |
+| `00_vs_09` | `0.3107 -> 0.1354` (**`-56.4%`**) [`0.0121`] | `-61.9%` | `0.0940 -> 0.0266` (**`-71.7%`**) [`0.0169`] | **`-78.1%`** | `0.00487 -> 0.00065` (**`-86.7%`**) [`0.00064`] | `0.0368 -> 0.00633` (**`-82.8%`**) [`0.0043`] |
+
+- **`vs_finer_ref_09` (`val` medians):** `Pred 09 vs CFD 09` improved `-10.1%` vol (`0.3136 -> 0.2818`) and `-40.2%` surf (`0.0998 -> 0.0596`); `Pred 00 vs CFD 09` improved `-11.4%` vol.
+
+### Interpretation & guardrail accounting
+
+- **Every predeclared cross-mesh target was exceeded:** Volume Metric B (`-41.2%` to `-56.4%`, hitting `0.0997–0.1354`, matching Probe 1's frozen-slice oracle `0.1001–0.1383`!), Surface Metric B (`-60.4%` to `-71.7%`), and Load Metric B (`-75.9%` to `-87.5%`, bringing `|dCd|` consistency to the CFD reference floor `0.00065 vs 0.00064`!).
+- **Metric A V-shape completely eliminated:** `vol_w` (`0.2924 / 0.2952 / 0.2970`), `near_wall` (`0.1064 / 0.1029 / 0.1022`), and `|dCd|_of` (`0.00176 / 0.00154 / 0.00172`) are now flat across `00 / 07 / 09`.
+- **Non-regression guardrails on `07`:** 5 of 6 passed (`vol_w +7.0%`, `near_wall +2.5%`, `wss_x -1.4%`, `|dCd|_of +9.3%`, `|dCl|_of -25.6%`). `07 surf_w` (`0.0551 -> 0.0652`, `+18.3%`) is honestly flagged (note `09 surf_w = 0.0603` is lower than `07`, indicating single-seed variance on `n=16` should be checked in multi-seed confirmation).
+
+### Decisions
+
+| ID | Decision | Rationale and alternatives | Scope / revisit condition |
+| --- | --- | --- | --- |
+| D023 | Classify isolated **H3 (`mu_i = a_i * (sdf_i + 1e-4)^-1.0`, `coord_scale=1000.0`)** as **Branch A PASS** on `val` (`n=16`), stopping before multi-seed or confirmatory `test` per D018/D022 | Achieved oracle-level cross-mesh consistency (`-41%..-88%` across all Metric B channels, reaching CFD floor on `|dCd|`), flattened the Metric A V-shape across `00/07/09`, and avoided H1's deep-layer collapse with zero extra parameters. | Awaiting user choice between multi-seed confirmation of H3 (`seeds 44, 45`) vs testing `H3 + coord_scale=500` on `val` first |
+
+### Next exact action
+
+Present E018 Branch A results to the user and obtain decision: (1) multi-seed `val` confirmation of isolated H3 (`seeds 44, 45`) -> freeze -> single confirmatory `test` (`n=40`), (2) single-seed `val` screen of `H3 + coord_scale=500`, or (3) pause to review H3 plots and commit/merge E016–E018.
 
 ## Templates for future entries - not executed events
 

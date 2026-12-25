@@ -102,6 +102,8 @@ def test_stage4_cli_exposes_model_arguments() -> None:
     )
     assert "--use-area-quadrature" in result.stdout
     assert "--quadrature-eps" in result.stdout
+    assert "--quadrature-sdf-beta" in result.stdout
+    assert "--quadrature-sdf-delta" in result.stdout
     assert "--coord-scale" in result.stdout
 
 
@@ -167,6 +169,81 @@ def test_training_and_validation_forward_weights_with_quadrature(
     assert record["model_config"]["use_area_quadrature"] is True
     assert record["model_config"]["quadrature_eps"] == config.quadrature_eps
     assert modes == {True, False}
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "match"),
+    [
+        (
+            {"use_area_quadrature": False, "quadrature_sdf_beta": 1.0},
+            "use_area_quadrature",
+        ),
+        *[
+            ({"quadrature_sdf_beta": value}, "quadrature_sdf_beta")
+            for value in (-1.0, float("nan"), float("inf"))
+        ],
+        *[
+            ({"quadrature_sdf_delta": value}, "quadrature_sdf_delta")
+            for value in (0.0, -1.0, float("nan"), float("inf"))
+        ],
+    ],
+)
+def test_train_config_rejects_invalid_sdf_quadrature(kwargs, match):
+    with pytest.raises(ValueError, match=match):
+        TrainConfig(**kwargs)
+
+
+def test_training_persists_sdf_quadrature_and_reloads_identically(
+    tmp_path, samples, config, model_config
+):
+    train, val = samples
+    config = replace(
+        config,
+        total_steps=1,
+        use_area_quadrature=True,
+        quadrature_sdf_beta=1.0,
+        quadrature_sdf_delta=1e-4,
+    )
+    # The four-node training and validation meshes each have two equal-area
+    # triangles; the two middle nodes receive twice the area of the endpoints.
+    sdf = np.array([-1.0, 0.0, 1.0, 2.0])[:, None]
+    train_sample = replace(train[0], sdf=sdf)
+    val_sample = replace(val[0], sdf=sdf)
+    expected = torch.tensor([1 / 1e-4, 2 / 1e-4, 2 / 1.0001, 1 / 2.0001])
+    expected /= expected.sum()
+    forward = AirfoilTransolver.forward
+    modes = set()
+
+    def spy_forward(self, coords, features, node_mask, fidelity, *, node_weights):
+        torch.testing.assert_close(node_weights, expected[None])
+        modes.add(self.training)
+        return forward(
+            self, coords, features, node_mask, fidelity, node_weights=node_weights
+        )
+
+    with patch.object(AirfoilTransolver, "forward", spy_forward):
+        record = run_training(
+            config,
+            [train_sample],
+            [val_sample],
+            tmp_path,
+            replace(model_config, use_area_quadrature=True),
+        )
+
+    best = torch.load(
+        tmp_path / "best_checkpoint.pt", map_location="cpu", weights_only=True
+    )
+    saved_record = json.loads(
+        (tmp_path / "run_record.json").read_text(encoding="utf-8")
+    )
+    assert record["status"] == "completed"
+    assert modes == {True, False}
+    assert saved_record["reloaded_val_total_loss"] == best["best_val_loss"]
+    assert saved_record["reload_abs_diff"] == 0.0
+    for saved_config in (best["config"], saved_record["config"]):
+        assert saved_config["quadrature_sdf_beta"] == 1.0
+        assert saved_config["quadrature_sdf_delta"] == 1e-4
+        assert TrainConfig(**saved_config) == config
 
 
 def test_training_artifacts_and_extended_resume(
@@ -263,6 +340,8 @@ def test_same_budget_resume_matches_uninterrupted_run(
         legacy[key].pop("use_area_quadrature", None)
         legacy[key].pop("quadrature_eps", None)
     legacy["config"].pop("coord_scale")
+    legacy["config"].pop("quadrature_sdf_beta")
+    legacy["config"].pop("quadrature_sdf_delta")
     torch.save(legacy, latest_path)
     resumed = run_training(config, train, val, resume_dir, resume=True)
     assert resumed["status"] == "completed"
