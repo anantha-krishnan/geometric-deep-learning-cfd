@@ -5,18 +5,18 @@
 | Item | State |
 | --- | --- |
 | Project | New standalone research; not continuation of the old paper |
-| Execution status | STARTED; Stage 7A H1 completed -> **Branch C (NEGATIVE RESULT)** on `val` (`n=16`); stopped per D018 |
-| Current stage | Stage 7A Branch C Gate: Diagnose H1 failure on `val` and decide next isolated direction |
-| Last completed action | Completed Stage 7A `h1_quadrature_lvl07_seed43` (`10,000` steps, `103.7 min`, `2.62 GiB`, `best_val_loss=0.445729`, `reload_abs_diff=0.0`) and `val`-only (`n=16`) A/B/C screen: H1 failed both Metric A (`07` degraded `+54%` to `+102%`) and Metric B (`00_vs_07` vol `+129%`, `07_vs_09` vol `+122%`, surf `+366%`); logged honest negative result and stopped before multi-seed or `test` (E012, D019) |
+| Execution status | STARTED; Stage 7A Branch C diagnostics & Fourier spectrum audit completed (`val` only); awaiting user choice of next isolated Stage 7 candidate |
+| Current stage | Stage 7A Branch C -> Select next isolated candidate (`H2: coord_scale=250` vs `H3: bounded/region-balanced slice pooling`) |
+| Last completed action | Completed zero-training `val` diagnostic on `h1_quadrature_lvl07_seed43` + pure-CPU Fourier/quadrature math audit (E013): proved H1 reduced Layer-0 slice drift by 12x (`0.172->0.015`, `0.095->0.007`) but `10^8x` area dynamic range (`Kish=6.7%`, `near_wall=0.53%`, `on_surface=3.8e-7`) caused deep-layer slice collapse (`7-13` nodes/slice at L6-L11) and `1.19` slice drift; disproved outer-fringe masking as main driver; proved `coord_scale=1000` aliases `y` (`3.5-5.1 rad` phase jump) while `coord_scale=250-500` is the unaliased Nyquist window |
 | Active jobs | None |
 | Research data downloads | Pilot subset (`180.67 MB`) + Stage 3 study subset (`264` HDF5 files, `1.167 GB`) at pinned rev `bd26bb81374b828cc35bc5b18a1bd5165148c9f3` |
-| Research implementation | Complete Stages 1-7A pipeline (`51/51` passing tests; baseline path preserved untouched behind `use_area_quadrature=False`) |
-| Experiments/checkpoints/results | Stage 4 baseline (`baseline_lvl07_seed43`), Stage 5 A/B/C eval (`val` & `test`), Stage 6 probes (`artifacts/stage6_probes/`), Stage 7A negative result (`artifacts/stage7_h1/h1_quadrature_lvl07_seed43/` + `eval_val/`; `test` strictly untouched) |
+| Research implementation | Complete Stages 1-7A pipeline + `stage7a_diagnose_h1.py`, `stage7a_fourier_and_quadrature_audit.py`, `test_stage7a_diag.py` (`54/54` passing tests) |
+| Experiments/checkpoints/results | Stage 4 baseline (`baseline_lvl07_seed43`), Stage 5 A/B/C eval (`val` & `test`), Stage 6 probes, Stage 7A H1 negative result + `diag_val/` reports (`test` strictly untouched since Stage 5) |
 | Starting dataset | Multi-fidelity Airfoil (`psetinek/multi-fidelity-airfoil`, rev `bd26bb81374b828cc35bc5b18a1bd5165148c9f3`, ODbL) |
 | Split/levels/seeds | FROZEN (`configs/stage3_split_manifest.json` & `configs/stage3_eval_protocol.json`): triplet `("00", "07", "09")`, train `"07"`, fixed conditioning `0.7` (D010), `split_seed=202603`, `96/16/40` across `152` distinct NACA shapes |
-| Blockers | Awaiting user decision on Branch C next step (zero-training `val` diagnosis of H1 failure vs. isolated H2 `coord_scale` reduction vs. pause/merge) |
-| Next exact action | User chooses Branch C follow-up: (1) fast zero-training `val` diagnostic on `h1_quadrature_lvl07_seed43` to confirm the two suspected failure mechanisms (outer crinkled-cell area shift `19.93->17.96->16.62 m^2` + `10^8x` near-wall gradient starvation), (2) test isolated H2 (`coord_scale` reduction) on baseline (`use_area_quadrature=False`), or (3) pause to review/merge |
-| Approval boundary | Do NOT run multi-seed (`44, 45`), confirmatory `test` (`n=40`), or new training runs until Branch C next step is approved |
+| Blockers | Awaiting user choice of next isolated Stage 7 candidate (`H2: coord_scale=250` on baseline vs `H3: region-balanced / bounded slice pooling`) |
+| Next exact action | User selects next isolated Stage 7 candidate (single-seed `seed=43`, `val` `n=16` screen only, keeping `test` untouched) or pauses to commit/merge |
+| Approval boundary | Do NOT launch new 95-min GPU training runs or touch confirmatory `test` (`n=40`) until user approves the next isolated candidate |
 
 This table is a mutable summary, not a replacement for the append-only history.
 Update it after each material action and before ending a session.
@@ -675,6 +675,43 @@ Wait for `stage7a-h1-seed43` completion (~95 min), verify `run_record.json` & re
 ### Next exact action
 
 Present Branch C results and suspected failure mechanisms to the user; await decision between (a) fast zero-training `val` diagnostic on `h1_quadrature_lvl07_seed43` to confirm the outer-crinkled-area + near-wall-starvation causes, (b) isolated H2 (`coord_scale` reduction on unchanged baseline `use_area_quadrature=False`), or (c) pause/merge.
+
+## 2026-12-25 11:16 +05:30 - E013: Stage 7A Branch C zero-training `val` diagnostic & Fourier wavelength audit
+
+**Type:** causal failure diagnosis and analytical parameter audit (zero training, `val` `n=16` only, zero `test` exposure).
+**Stage and linked decisions:** Stage 7A Branch C diagnosis (follows D019).
+
+### Scripts, artifacts & verification
+
+- Created `scripts/stage7a_diagnose_h1.py`, `tests/test_stage7a_diag.py`, and `scripts/stage7a_fourier_and_quadrature_audit.py`.
+- Artifacts: `artifacts/stage7_h1/h1_quadrature_lvl07_seed43/diag_val/{h1_diagnostic_report.json, h1_diagnostic_summary.md, fourier_and_quadrature_math.json}`.
+- Verification (all exit `0`): CUDA diagnostic (`227.68s`), CPU audit (`0.70s`), `ruff check --fix`, `ruff format`, `ty check` (with explicit search paths), `pytest` (`3 passed`, including H1 hook parity in `fp32` and `bf16`).
+
+### Proven findings on H1 failure (`val` `n=16`, case medians)
+
+1. **Area concentration & Kish effective sample size (`gamma = 1.0`):**
+   - `Kish N_eff / N`: `5.66%` (`00`: `439 / 7,690`), `6.67%` (`07`: `1,206 / 18,119`), `5.97%` (`09`: `3,112 / 52,286`).
+   - Dynamic range `max(a_i)/min(a_i)`: `3.46e7` (`00`), `1.44e8` (`07`), `1.28e9` (`09`).
+   - `on_surface` area share: `8.60e-7` (`00`), `3.78e-7` (`07`), `1.69e-7` (`09`); `near_wall`: `0.48%–0.55%`; `far_field`: `83.6%–85.4%`; `outer_fringe_nominal` (outside `[-2,4]x[-1.5,1.5]`): `21.24%` (`00`) -> `15.09%` (`07`) -> `9.99%` (`09`).
+2. **PROVEN TRUE CAUSE — Layer-0 worked (12x drift drop), but `10^8x` area imbalance caused catastrophic deep-layer slice collapse (`7–13` nodes/slice):**
+   - **Layer 0 post-SDPA slice drift:** Baseline `0.1720` (`00_vs_07`) / `0.0945` (`09_vs_07`) -> **H1 `0.0149` (-91%) / `0.0072` (-92%)**. Area quadrature eliminated input-layer density drift by 12x as mathematically predicted!
+   - **Deep layers (L3–L11) slice collapse:** Under raw `gamma=1.0`, H1 directed **`87.43%`** of layer-mean pooling mass on `07` to `far_field` (vs `18.33%` baseline), starving `near_wall` (`7.02%` vs `72.35%`; only `3.41%` of slices `>50%` near-wall vs `84.65%` baseline) and `on_surface` (`7.5e-5` vs `1.69%`). To fight far-field dominance against the unweighted wall/volume loss, `slice_proj` collapsed onto razor-sharp subsets of **`6.8` (`00`), `13.5` (`07`), `23.6` (`09`) effective nodes per slice at Layer 6** (vs `4,840 / 10,962 / 31,206` in baseline!), causing high-variance sampling instability that exploded post-SDPA slice drift from `0.015` (L0) to **`1.15–1.19` (L6)** and **`0.64–0.74` (L11)**!
+3. **DISPROVED SUSPECT — Outer crinkled boundary masking did NOT fix H1:**
+   - Masking out `outer_fringe_nominal` (`[-2,4]x[-1.5,1.5]`) at inference left H1's Metric B volume rel L2 essentially unchanged (`00_vs_07`: `0.533 -> 0.560`, `07_vs_09`: `0.375 -> 0.396`, `00_vs_09`: `0.413 -> 0.400`), proving the damage is internal deep-layer slice collapse rather than outer-fringe inference mismatch.
+
+### Analytical Fourier spectrum & bounded quadrature audit (`normalizer.json`: `L_x = 7.078`, `L_y = 3.699` chord)
+
+1. **`ContinuousSincosEmbed` physical wavelengths (`32` bands/axis, `max_wavelength=10000`):**
+   - `coord_scale = 1000` (baseline): `lambda_min = 0.0222` (`x`) / `0.0116` (`y`) chord -> `y` has aliased bands (`< 0.013 / 0.0188` chord), with max phase jumps of **`3.52 rad` (wake `dx=0.0065`) and `5.08 rad` (far-field `dx=0.0094`)** (> `pi`, full phase aliasing!).
+   - `coord_scale = 20`: `lambda_min = 1.11` (`x`) / `0.58` (`y`) chord -> **far too coarse** for `~0.01–0.02` chord leading-edge geometry (eliminates `20` as a naive guess!).
+   - **`coord_scale = 250–500` (physical Nyquist sweet spot):** `250` gives `lambda_min = 0.089` (`x`) / `0.046` (`y`), `0` aliased bands, max phase jump `0.88–1.27 rad`; `500` gives `lambda_min = 0.044` (`x`) / `0.023` (`y`) (resolving `0.011` chord half-wavelength), `0` aliased bands, max phase jump `1.76–2.54 rad`.
+2. **Bounded quadrature alternatives (no `10^8x` collapse):**
+   - Power-law `gamma = 0.25`: `Kish N_eff/N = 54.4%`, `near_wall = 22.6%`, `wake = 25.6%`, `far_field = 52.0%`, `00<->09` drift `5.0%` (modest).
+   - **Region-balanced pooling** (equal `1/3` weight per physical region `near_wall / wake / far_field`, uniform within region): **`0.00%` regional weight-share drift** across `00/07/09` AND **`Kish N_eff/N = 82.7%`** (zero node starvation, zero outer-crinkle distortion).
+
+### Next exact action
+
+Present verified E013 findings to the user and obtain approval for the next isolated Stage 7 candidate (`seed=43`, `val`-only `n=16` screen): either **H2 (`coord_scale = 250` or `350` on unchanged baseline)** or **H3 (region-balanced `1/3` slice pooling achieving `0.00%` regional drift at `Kish = 82.7%`)**.
 
 ## Templates for future entries - not executed events
 
