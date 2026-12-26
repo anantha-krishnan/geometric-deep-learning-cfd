@@ -5,18 +5,18 @@
 | Item | State |
 | --- | --- |
 | Project | New standalone research; not continuation of the old paper |
-| Execution status | STARTED; Stage 8A isolated **S1 + H3 (`s1_se2_h3_lvl07_seed43`, `seed=43`)** RUNNING in background |
-| Current stage | Stage 8A: Isolated S1 (`use_se2_features=True`, `9,286,069` params, + H3 quadrature `beta=1.0, delta=1e-4`) training (`10,000` steps, level `07`) |
-| Last completed action | Completed S1 implementation & 30s `val` feature audit (`max ||x_te-(1,0)||=0.0`, `max | ||d_surf||-sdf |=4.44e-16`, `07v09` feature diff `<=0.17%`), passed **107/107** tests (incl. end-to-end SE(2) equivariance `<1e-4` & `reload_abs_diff=0.0`), and launched `s1_se2_h3_lvl07_seed43` (confirmed `[train] step 100/10000 loss=1.87557`) (E022) |
-| Active jobs | `stage8a-s1-seed43` (`uv run python research\transolver-mesh-robustness\scripts\stage4_train_baseline.py --run-id s1_se2_h3_lvl07_seed43 --seed 43 --total-steps 10000 --eval-every 500 --log-every 100 --use-se2-features --use-area-quadrature --quadrature-eps 1e-15 --quadrature-sdf-beta 1.0 --quadrature-sdf-delta 1e-4 --out-dir research\transolver-mesh-robustness\artifacts\stage8_s1\s1_se2_h3_lvl07_seed43`) |
+| Execution status | STARTED; Stage 8A isolated **S1 + H3 (`s1_se2_h3_lvl07_seed43`)** COMPLETED -> **Major Breakthrough on Volume & High-AoA/High-Re, with isolated `|dCd|` Metric B & `low_re u_x` catch**; stopped at Stage 8A Gate (`test` untouched) |
+| Current stage | Stage 8A Gate -> Lock **S2 (Buckingham-Pi dimensionless scaling on top of S1+H3)** or diagnose `|dCd|` Metric B jump first |
+| Last completed action | Completed Stage 8A `s1_se2_h3_lvl07_seed43` (`109.3 min`, `2.41 GiB`, `best_val_loss=0.146400` [-50.6% vs H3], `reload_abs_diff=0.0`) and full `val` (`n=16`) + 33-case OOD screen: crushed volume Metric B on `33/33` OOD cases (`val 07v09` `-82.4%` to `0.0176`, `high_aoa vol C_p` `-88.7%`), cut `high_aoa` `vol u_x/u_y/C_p` by `-39%..-55%` (`10/10`) and `|dCl|` by `-44%` (`8/10`), cut `high_re |dCd|` by `-67%`, and brought `p` scaling to quadratic (`b_dim=2.06`); honestly flagged `|dCd|` Metric B regression (`30/33` vs H3) and remaining `low_re u_x` (`b_nd=-0.612`) (E023, D027) |
+| Active jobs | None |
 | Research data downloads | Pilot (`180.67 MB`) + Stage 3 study (`264` files, `1.167 GB`) + exploratory OOD (`33` cases, `99` files, `481.0 MB`) at pinned rev `bd26bb81374b828cc35bc5b18a1bd5165148c9f3` |
-| Research implementation | Complete Stages 1-8A pipeline (`107/107` passing tests; Baseline, H1, H2, H3, S1 all backwards compatible) |
-| Experiments/checkpoints/results | Stage 4 baseline, Stage 5 (`val` & `test`), Stage 6 probes, Stage 7A H1, Stage 7B H2, Stage 7C H3 (`seed=43`, frozen working checkpoint), Stage 7D/7E error quant, Stage 8A `s1_se2_h3_lvl07_seed43` currently training |
+| Research implementation | Complete Stages 1-8A pipeline (`107/107` passing tests + `stage8a_evaluate_s1_ood.py` verified; Baseline, H1, H2, H3, S1 all backwards compatible) |
+| Experiments/checkpoints/results | Stage 4 baseline, Stage 5 (`val` & `test`), Stage 6 probes, Stage 7A H1, Stage 7B H2, Stage 7C H3 (`seed=43`), Stage 7D/7E error quant, Stage 8A S1+H3 (`artifacts/stage8_s1/s1_se2_h3_lvl07_seed43/{eval_val,eval_ood}/`; `test` strictly untouched) |
 | Starting dataset | Multi-fidelity Airfoil (`psetinek/multi-fidelity-airfoil`, rev `bd26bb81374b828cc35bc5b18a1bd5165148c9f3`, ODbL) |
-| Split/levels/seeds | FROZEN (`configs/stage3_split_manifest.json` & `configs/stage3_eval_protocol.json`): triplet `("00", "07", "09")`, train `"07"`, fixed conditioning `0.7` (D010), `split_seed=202603`, `96/16/40`; 4 zero-prefix NACA symmetric-profile aliases documented (E019) |
-| Blockers | None (waiting for `stage8a-s1-seed43` completion; ~100 min total) |
-| Next exact action | Upon `stage8a-s1-seed43` completion: inspect `run_record.json` / reload check, run `stage5_evaluate_baseline.py` on `val` (`n=16`) + 33-case exploratory OOD screen (`00/07/09`, zero `test` access), compare against frozen H3 (`seed=43`), and STOP at the Stage 8A Gate before S2 |
-| Approval boundary | Keep confirmatory `test` (`n=40`) and S2 (dimensionless scaling) untouched during Stage 8A S1 |
+| Split/levels/seeds | FROZEN (`configs/stage3_split_manifest.json` & `configs/stage3_eval_protocol.json`): triplet `("00", "07", "09")`, train `"07"`, fixed conditioning `0.7` (D010), `split_seed=202603`, `96/16/40` |
+| Blockers | Awaiting user decision at Stage 8A Gate (lock S2 dimensionless scaling on top of S1+H3 vs diagnose `|dCd|` Metric B jump vs pause/commit) |
+| Next exact action | User selects: (1) lock & run isolated **S2 (Buckingham-Pi dimensionless inputs/targets)** on top of S1+H3 (`seed=43`, `val` + 33 OOD screen) targeting `low_re u_x` (`b_nd=-0.612`), (2) fast zero-training `val`/OOD diagnostic on why `|dCd|` Metric B rose (`0.00025 -> 0.00082`) under S1+H3, or (3) pause to review & commit E019-E023 |
+| Approval boundary | Keep confirmatory `test` (`n=40`) strictly untouched until final candidate & multi-seed confirmation are locked |
 
 This table is a mutable summary, not a replacement for the append-only history.
 Update it after each material action and before ending a session.
@@ -1099,6 +1099,53 @@ Run Phase A parallel subagents (`src/physics/se2_features.py` + 30s `val` featur
 ### Next exact action
 
 Wait for `stage8a-s1-seed43` completion (~100 min), inspect `run_record.json` & reload check, run `val` (`n=16`) + 33-case exploratory OOD screen (`00/07/09`, zero `test` access), compare against frozen H3 (`seed=43`), and STOP at the Stage 8A Gate before S2.
+
+## 2026-12-26 11:55 +05:30 - E023: Stage 8A isolated S1+H3 (`s1_se2_h3_lvl07_seed43`) completed — major `val` & OOD volume/high-AoA/high-Re breakthrough with isolated `|dCd|` Metric B catch
+
+**Type:** completed experiment, `val` + 33-case OOD evaluation and stage gate review (zero `test` exposure).
+**Stage and linked decisions:** Stage 8A Gate; establishes D027.
+
+### Run record & evaluation provenance (`s1_se2_h3_lvl07_seed43`)
+
+- **Setup:** `use_se2_features=True` (`17` SE(2)-invariant wind-aligned + log-stretched body distance channels, `ContinuousSincosEmbed(1000)` removed, `9,286,069` params — `12,800` fewer than H3) + frozen H3 quadrature (`beta=1.0, delta=1e-4, eps=1e-15`), `seed=43`, `10,000` steps on level `07`.
+- **Training outcome:** `status="completed"`, `wall_clock_seconds=6558.0s` (`109.3 min`), `peak_vram_gib=2.411 GiB`, `best_step=10000`, **`best_val_loss=0.146400`** (`-50.6%` vs H3 `0.296524`, `-49.3%` vs Baseline `0.288831`), `reload_abs_diff=0.0`.
+- **Evaluations (all exit `0`, zero `test` access):**
+  - `val` (`n=16`, `00/07/09`, `209.0s`): `artifacts/stage8_s1/s1_se2_h3_lvl07_seed43/eval_val/stage5_summary.json`
+  - Exploratory OOD (`n=33`, `99` meshes, `scripts/stage8a_evaluate_s1_ood.py`, `ruff`/`ty` exit `0`): `artifacts/stage8_s1/s1_se2_h3_lvl07_seed43/eval_ood/{s1_ood_summary.json, s1_ood_summary.md}`.
+
+### 1. Validation (`n=16`) Results: Baseline -> H3 -> S1+H3 (Case Medians)
+
+- **Metric A (Native Accuracy — massive gains across all 3 levels, zero H2-style nose blunting):**
+  - `vol_w` (`00 / 07 / 09`): `0.340 / 0.276 / 0.335` -> `0.292 / 0.295 / 0.297` -> **`0.178 / 0.167 / 0.174`** (`-39%..-43%` vs H3, `-39%..-48%` vs Base)
+  - `vol_unw` (`00 / 07 / 09`): `0.174 / 0.175 / 0.238` -> `0.154 / 0.173 / 0.197` -> **`0.078 / 0.059 / 0.058`** (`-49%..-71%` vs H3)
+  - `wake` (`00 / 07 / 09`): `0.433 / 0.398 / 0.488` -> `0.475 / 0.477 / 0.486` -> **`0.201 / 0.210 / 0.208`** (`-56%..-58%` vs H3)
+  - `near_wall` (`00 / 07 / 09`): `0.124 / 0.100 / 0.141` -> `0.106 / 0.103 / 0.102` -> **`0.079 / 0.074 / 0.076`** (`-26%..-28%` vs H3)
+  - `07 surf_w`: `0.0551` (Base) -> `0.0652` (H3) -> **`0.0580`** (`-10.9%` vs H3, fixing H3's `07` surface regression); `07 |dCd|_of`: `0.00154 -> 0.00154` (`+0.5%`, exact parity); `07 |dCl|_of`: `0.0242 -> 0.0180 -> 0.0194`.
+- **Metric B (Cross-Mesh Volume Consistency — 99% pointwise residual eliminated):**
+  - `07_vs_09` `vol`: `0.1697 -> 0.0997 ->` **`0.0176`** (**`-82.4%`** vs H3, **`-89.6%`** vs Base); `u_x`: `0.0113 ->` **`0.00197`** (`-82.6%`); `surf`: `0.0167 ->` **`0.0117`** (`-30.1%`).
+  - `00_vs_07` `vol`: `0.2334 -> 0.1248 ->` **`0.0390`** (`-68.8%` vs H3); `00_vs_09` `vol`: `0.3107 -> 0.1354 ->` **`0.0484`** (`-64.3%` vs H3).
+
+### 2. Exploratory OOD (`n=33`) Results: Baseline -> H3 -> S1+H3 (Case Medians)
+
+- **Volume Metric B improved on `33/33` cases for both `07_vs_09` and `00_vs_09` across all 3 channels (`u_x, u_y, C_p`):**
+  - `high_aoa` `07_vs_09` `vol C_p`: `0.0431 -> 0.0247 ->` **`0.00279`** (`-88.7%`, ~2x CFD floor `0.00139`); `00_vs_09`: `0.0937 -> 0.0350 ->` **`0.00838`** (below CFD floor `0.0139`).
+- **Native `07` Accuracy (`Metric A`, S1 improved vs H3 in parentheses):**
+  - **#1 `high_aoa all` (10):** `vol u_x .0511 -> .0265` (`10/10`, `-48%`), `vol u_y .0413 -> .0186` (`10/10`, `-55%`), `vol C_p .0761 -> .0464` (`10/10`, `-39%`), **`|dCl| .0885 -> .0498`** (`8/10`, `-44%`; unflg `.0623 -> .0317`, `-49%`), `surf C_p .1059 -> .1067` (flat), `|dCd| .00481 -> .01131` (unflg improved `.00813 -> .00667`).
+  - **#2 `high_re` (5):** `vol u_y .0275 -> .0105` (`5/5`, `-62%`), `vol C_p .0476 -> .0228` (`4/5`, `-52%`), `surf C_p .0928 -> .0689` (`4/5`, `-26%`), **`|dCd| .01506 -> .00503`** (`-67%`!), `|dCl| .0302 -> .0253`.
+  - **#3 `low_re` (4):** `|dCd| .00170 -> .00082` (`4/4`, `-52%`), `|dCl| .0284 -> .0086` (`4/4`, `-70%`), `wss_x .000438 -> .000335` (`3/4`, `-24%`), while `vol u_x` remains `.0427` (`2.16x` controls).
+  - **`controls` (6) & `thick` (8):** `6/6` and `8/8` improved on `vol u_y, C_p` (`-22%..-57%`).
+- **Speed-scaling power-law (`n=15`, level `07`):** Pressure scaling moved to near-exact quadratic dynamic similarity (`vol C_p b_dim=2.058, b_nd=+0.058, R^2_nd=0.006`; `surf C_p b_dim=2.112, b_nd=+0.112`), whereas **`vol u_x`** still exhibits strong sub-linear scaling (**`b_dim=0.388, b_nd=-0.612, R^2_nd=0.475`**) — directly isolating **S2 (Buckingham-Pi dimensionless scaling)** as the remaining speed fix!
+- **Honest catch flagged at Gate:** Cross-mesh drag consistency (`|dCd|` Metric B) regressed vs H3 on `30/33` (`07_vs_09`) and `32/33` (`00_vs_09`) OOD cases (e.g., `val 07v09 .00025 -> .00082`, `high_aoa 07v09 .00097 -> .00523`, though still better than Baseline on `controls/high_re/low_re/thick`). Suspected cause: `x_le` discrete vertex jump across `00/07/09` (`~1.8e-4` chord) perturbing `log1p(r_LE/0.01)` and `r_LE` unit vectors right at the leading-edge pressure-drag cancellation zone.
+
+### Decisions
+
+| ID | Decision | Rationale and alternatives | Scope / revisit condition |
+| --- | --- | --- | --- |
+| D027 | Retain **S1 + H3** as the new leading candidate (halving `val` loss, slashing volume Metric B by `-64%..-89%` on `33/33` OOD cases, and cutting `high_aoa` volume/`|dCl|` by `-39%..-55%` and `high_re |dCd|` by `-67%`), while explicitly flagging `|dCd|` Metric B regression (`30/33` vs H3) and remaining `low_re u_x` (`b_nd=-0.612`) before locking Stage 8B (**S2** vs quick `|dCd|` LE-anchor diagnostic) | Clear breakthrough on primary volume & OOD targets with 12,800 fewer params, while honest gate accounting prevents hiding the `|dCd|` Metric B trade-off. | Stage 8A closed; awaiting user choice of Stage 8B next step |
+
+### Next exact action
+
+Present Stage 8A (`S1+H3`) `val` + 33 OOD results to the user and choose Stage 8B: (1) fast (~2 min) zero-training diagnostic on why `|dCd|` Metric B rose (`0.00025 -> 0.00082`) under S1+H3 (testing `x_le` anchor shift vs `surf C_p` pressure-drag cancellation), (2) lock & run isolated **S2 (Buckingham-Pi dimensionless inputs/targets)** on top of S1+H3 (`seed=43`) targeting `low_re u_x` (`b_nd=-0.612`), or (3) pause to review & commit E019–E023.
 
 ## Templates for future entries - not executed events
 
