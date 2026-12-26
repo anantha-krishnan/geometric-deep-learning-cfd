@@ -62,6 +62,7 @@ from models.transolver import (
     count_parameters,
 )
 from physics.quadrature import nodal_area_weights
+from physics.se2_features import SE2FeatureNormalizer, build_se2_features
 from train.trainer import git_provenance
 
 _GIB = 1024**3
@@ -206,7 +207,7 @@ def _load_verified_sample(
 def predict_physical_fields(
     model: AirfoilTransolver,
     sample: AirfoilSample,
-    normalizer: AirfoilNormalizer,
+    normalizer: AirfoilNormalizer | SE2FeatureNormalizer,
     fixed_fidelity: float,
     device: torch.device,
     autocast_bf16: bool,
@@ -215,7 +216,17 @@ def predict_physical_fields(
     quadrature_sdf_delta: float = 1e-4,
 ) -> NDArray[np.float64]:
     """Run full-mesh inference with frozen conditioning and return physical fields ``(N, 5)``."""
-    coords, features, _ = normalizer.normalize_sample(sample)
+    if isinstance(normalizer, SE2FeatureNormalizer):
+        se2_raw, rot = build_se2_features(
+            sample,
+            r_anchor_delta=normalizer.r_anchor_delta,
+            sdf_delta=normalizer.sdf_delta,
+        )
+        coords = sample.coords.astype(np.float32)  # S1 does not embed lab coordinates.
+        features = normalizer.normalize_features(se2_raw)
+    else:
+        coords, features, _ = normalizer.normalize_sample(sample)
+        rot = None
     coords_t = torch.from_numpy(coords).unsqueeze(0).to(device)
     features_t = torch.from_numpy(features).unsqueeze(0).to(device)
     mask_t = torch.ones((1, coords.shape[0]), dtype=torch.bool, device=device)
@@ -246,8 +257,21 @@ def predict_physical_fields(
             coords_t, features_t, mask_t, fidelity_t, **model_kwargs
         )
 
-    pred_norm = pred_norm_t[0].detach().to(dtype=torch.float32, device="cpu").numpy()
-    pred_phys = normalizer.denormalize_targets_np(pred_norm)
+    if isinstance(normalizer, SE2FeatureNormalizer):
+        assert rot is not None
+        rot_tensor = torch.from_numpy(rot).to(device)
+        pred_phys = (
+            normalizer.denormalize_and_rotate_targets_to_lab(
+                pred_norm_t[0].float(), rot_tensor
+            )
+            .cpu()
+            .numpy()
+        )
+    else:
+        pred_norm = (
+            pred_norm_t[0].detach().to(dtype=torch.float32, device="cpu").numpy()
+        )
+        pred_phys = normalizer.denormalize_targets_np(pred_norm)
     if not np.all(np.isfinite(pred_phys)):
         raise FloatingPointError(
             f"Non-finite predictions for sample {sample.sample_id} level {sample.fidelity_id}."
@@ -630,7 +654,7 @@ def _plot_representative_fields_and_surface(
     file_index: Mapping[str, Mapping[str, Any]],
     verify_checksums: bool,
     model: AirfoilTransolver,
-    normalizer: AirfoilNormalizer,
+    normalizer: AirfoilNormalizer | SE2FeatureNormalizer,
     fixed_fidelity: float,
     device: torch.device,
     autocast_bf16: bool,
@@ -1033,9 +1057,9 @@ def run_stage5_evaluation(
 
     run_dir = run_dir.resolve()
     checkpoint_path = run_dir / "best_checkpoint.pt"
-    normalizer_path = run_dir / "normalizer.json"
+
     run_record_path = run_dir / "run_record.json"
-    for req_path in (checkpoint_path, normalizer_path, run_record_path):
+    for req_path in (checkpoint_path, run_record_path):
         if not req_path.is_file():
             raise FileNotFoundError(f"Missing required Stage 4 artifact: {req_path}")
 
@@ -1046,10 +1070,6 @@ def run_stage5_evaluation(
         if out_dir is not None
         else (ROOT / "artifacts" / "stage5_eval" / run_id / partition).resolve()
     )
-    resolved_out_dir.mkdir(parents=True, exist_ok=True)
-
-    # Load frozen train-level-07 normalizer without refitting.
-    normalizer = AirfoilNormalizer.load_json(normalizer_path)
 
     # Load frozen best checkpoint strictly on CPU first, then move to target device.
     checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
@@ -1058,6 +1078,19 @@ def run_stage5_evaluation(
     quadrature_sdf_delta = float(training_config.get("quadrature_sdf_delta", 1e-4))
     # Stage 4 checkpoints without quadrature keys use the unweighted config defaults.
     model_config = TransolverConfig(**checkpoint["model_config"])
+    use_se2_features = bool(model_config.use_se2_features)
+    normalizer_path = run_dir / (
+        "se2_normalizer.json" if use_se2_features else "normalizer.json"
+    )
+    if not normalizer_path.is_file():
+        raise FileNotFoundError(f"Missing required Stage 4 artifact: {normalizer_path}")
+    # Load frozen train-level-07 statistics without refitting.
+    normalizer = (
+        SE2FeatureNormalizer.load_json(normalizer_path)
+        if use_se2_features
+        else AirfoilNormalizer.load_json(normalizer_path)
+    )
+    resolved_out_dir.mkdir(parents=True, exist_ok=True)
     model = AirfoilTransolver(model_config)
     model.load_state_dict(checkpoint["model"])
     model.eval()
@@ -1342,6 +1375,7 @@ def run_stage5_evaluation(
             "run_dir": str(run_dir),
             "checkpoint_path": str(checkpoint_path),
             "normalizer_path": str(normalizer_path),
+            **({"use_se2_features": True} if use_se2_features else {}),
             "run_record_path": str(run_record_path),
             "checkpoint_step": int(checkpoint.get("step", 0)),
             "checkpoint_best_step": int(checkpoint.get("best_step", 0)),
@@ -1410,7 +1444,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--run-dir",
         type=Path,
         default=_DEFAULT_RUN_DIR,
-        help="Path to Stage 4 run directory containing best_checkpoint.pt, normalizer.json, run_record.json.",
+        help="Path to Stage 4 run directory containing best_checkpoint.pt, run_record.json, and the training normalizer.",
     )
     parser.add_argument(
         "--partition",

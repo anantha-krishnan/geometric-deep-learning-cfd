@@ -31,6 +31,8 @@ class TransolverConfig:
 
     Defaults match upstream `configs/model/transolver_airfoil.yaml` at
     `psetinek/multi-fidelity-neural-surrogates@f5a5f77111aabb11cf93dbebbf87bf0d4d98742c`.
+    Set `use_se2_features=True` with `feature_dim=17` to encode setup-relative
+    features without a lab-coordinate embedding.
     """
 
     coord_dim: int = 2
@@ -51,8 +53,13 @@ class TransolverConfig:
     gradient_checkpointing: bool = False
     use_area_quadrature: bool = False
     quadrature_eps: float = 1e-15
+    use_se2_features: bool = False
 
     def __post_init__(self) -> None:
+        if self.use_se2_features and self.feature_dim != 17:
+            raise ValueError(
+                f"feature_dim must be 17 when use_se2_features=True, got {self.feature_dim}."
+            )
         if self.hidden_dim % self.num_heads != 0:
             raise ValueError(
                 f"hidden_dim ({self.hidden_dim}) must be divisible by num_heads ({self.num_heads})."
@@ -65,7 +72,7 @@ class TransolverConfig:
             raise ValueError(f"slice_num must be positive, got {self.slice_num}.")
         if self.mlp_ratio <= 0:
             raise ValueError(f"mlp_ratio must be positive, got {self.mlp_ratio}.")
-        if self.pos_embed_dim < 2 * self.coord_dim:
+        if not self.use_se2_features and self.pos_embed_dim < 2 * self.coord_dim:
             raise ValueError(
                 f"pos_embed_dim ({self.pos_embed_dim}) must be at least 2 * coord_dim ({2 * self.coord_dim})."
             )
@@ -485,26 +492,32 @@ class AirfoilTransolver(nn.Module):
         super().__init__()
         self.config = config if config is not None else TransolverConfig()
         cfg = self.config
-        half_dim = cfg.hidden_dim // 2
-
-        self.coord_embed = ContinuousSincosEmbed(
-            dim=cfg.pos_embed_dim, ndim=cfg.coord_dim
-        )
-        self.coord_encoder = MLP(
-            [cfg.pos_embed_dim, half_dim],
-            act_fn=nn.SiLU,
-            dropout_prob=cfg.dropout,
-        )
-        self.feature_encoder = MLP(
-            [cfg.feature_dim, half_dim],
-            act_fn=nn.SiLU,
-            dropout_prob=cfg.dropout,
-        )
-        self.coord_feature_fuser = MLP(
-            [cfg.hidden_dim, cfg.hidden_dim],
-            act_fn=nn.SiLU,
-            dropout_prob=cfg.dropout,
-        )
+        if cfg.use_se2_features:
+            self.feat_embed = MLP(
+                [cfg.feature_dim, cfg.hidden_dim, cfg.hidden_dim],
+                act_fn=nn.SiLU,
+                dropout_prob=cfg.dropout,
+            )
+        else:
+            half_dim = cfg.hidden_dim // 2
+            self.coord_embed = ContinuousSincosEmbed(
+                dim=cfg.pos_embed_dim, ndim=cfg.coord_dim
+            )
+            self.coord_encoder = MLP(
+                [cfg.pos_embed_dim, half_dim],
+                act_fn=nn.SiLU,
+                dropout_prob=cfg.dropout,
+            )
+            self.feature_encoder = MLP(
+                [cfg.feature_dim, half_dim],
+                act_fn=nn.SiLU,
+                dropout_prob=cfg.dropout,
+            )
+            self.coord_feature_fuser = MLP(
+                [cfg.hidden_dim, cfg.hidden_dim],
+                act_fn=nn.SiLU,
+                dropout_prob=cfg.dropout,
+            )
 
         self.cond_encoder: nn.Sequential | None
         blocks: list[nn.Module] = []
@@ -588,7 +601,9 @@ class AirfoilTransolver(nn.Module):
         node_weights: Tensor | None = None,
     ) -> Tensor:
         cfg = self.config
-        if coords.ndim != 3 or coords.shape[-1] != cfg.coord_dim:
+        if not cfg.use_se2_features and (
+            coords.ndim != 3 or coords.shape[-1] != cfg.coord_dim
+        ):
             raise ValueError(
                 f"Expected coords shape (B, N, {cfg.coord_dim}), got {tuple(coords.shape)}."
             )
@@ -596,17 +611,20 @@ class AirfoilTransolver(nn.Module):
             raise ValueError(
                 f"Expected features shape (B, N, {cfg.feature_dim}), got {tuple(features.shape)}."
             )
-        if node_mask.ndim != 2 or node_mask.shape != coords.shape[:2]:
+        node_shape = features.shape[:2] if cfg.use_se2_features else coords.shape[:2]
+        if node_mask.ndim != 2 or node_mask.shape != node_shape:
             raise ValueError(
-                f"Expected node_mask shape {tuple(coords.shape[:2])}, got {tuple(node_mask.shape)}."
+                f"Expected node_mask shape {tuple(node_shape)}, got {tuple(node_mask.shape)}."
             )
-        if features.shape[:2] != coords.shape[:2]:
+        if not cfg.use_se2_features and features.shape[:2] != node_shape:
             raise ValueError(
                 f"Batch/node mismatch between coords {tuple(coords.shape[:2])} and features {tuple(features.shape[:2])}."
             )
 
         mask = node_mask.to(dtype=torch.bool)
-        mask_3d = mask.unsqueeze(-1).to(dtype=coords.dtype)
+        mask_3d = mask.unsqueeze(-1)
+        if not cfg.use_se2_features:
+            mask_3d = mask_3d.to(dtype=coords.dtype)
 
         node_weights_masked: Tensor | None = None
         if cfg.use_area_quadrature:
@@ -614,25 +632,28 @@ class AirfoilTransolver(nn.Module):
                 raise ValueError(
                     "node_weights tensor is required when use_area_quadrature=True."
                 )
-            if node_weights.ndim != 2 or node_weights.shape != coords.shape[:2]:
+            if node_weights.ndim != 2 or node_weights.shape != node_shape:
                 raise ValueError(
-                    f"Expected node_weights shape {tuple(coords.shape[:2])}, got {tuple(node_weights.shape)}."
+                    f"Expected node_weights shape {tuple(node_shape)}, got {tuple(node_weights.shape)}."
                 )
             node_weights_masked = torch.where(
                 mask, node_weights, torch.zeros_like(node_weights)
             )
 
-        # Zero padded inputs before encoding so arbitrary pad values never leak.
-        coords_masked = coords * mask_3d
-        features_masked = features * mask_3d
-        if cfg.coord_scale != 1.0:
-            coords_masked = coords_masked * cfg.coord_scale
+        if cfg.use_se2_features:
+            x = self.feat_embed(features)
+        else:
+            # Zero padded inputs before encoding so arbitrary pad values never leak.
+            coords_masked = coords * mask_3d
+            features_masked = features * mask_3d
+            if cfg.coord_scale != 1.0:
+                coords_masked = coords_masked * cfg.coord_scale
 
-        coord_encoding = self.coord_encoder(self.coord_embed(coords_masked))
-        feature_encoding = self.feature_encoder(features_masked)
-        x = self.coord_feature_fuser(
-            torch.cat([coord_encoding, feature_encoding], dim=-1)
-        )
+            coord_encoding = self.coord_encoder(self.coord_embed(coords_masked))
+            feature_encoding = self.feature_encoder(features_masked)
+            x = self.coord_feature_fuser(
+                torch.cat([coord_encoding, feature_encoding], dim=-1)
+            )
         x = x * mask_3d
 
         cond_encoding: Tensor | None = None
@@ -642,9 +663,9 @@ class AirfoilTransolver(nn.Module):
                     "fidelity tensor is required when use_fidelity_cond=True."
                 )
             cond = fidelity.unsqueeze(-1) if fidelity.ndim == 1 else fidelity
-            if cond.ndim != 2 or cond.shape != (coords.shape[0], 1):
+            if cond.ndim != 2 or cond.shape != (node_shape[0], 1):
                 raise ValueError(
-                    f"Expected fidelity shape ({coords.shape[0]}, 1), got {tuple(cond.shape)}."
+                    f"Expected fidelity shape ({node_shape[0]}, 1), got {tuple(cond.shape)}."
                 )
             if cfg.fidelity_scale != 1.0:
                 cond = cond * cfg.fidelity_scale

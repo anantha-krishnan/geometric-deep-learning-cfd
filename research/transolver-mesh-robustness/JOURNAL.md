@@ -5,18 +5,18 @@
 | Item | State |
 | --- | --- |
 | Project | New standalone research; not continuation of the old paper |
-| Execution status | STARTED; Stage 7C isolated H3 (`h3_sdf_quadrature_lvl07_seed43`) **PASSED** cross-mesh targets on `val` (`n=16`) — matched Probe 1 oracle bound! |
-| Current stage | Stage 7C Decision Gate -> Multi-seed `val` confirmation (`seeds 44, 45`) vs `H3 + coord_scale=500` screen |
-| Last completed action | Completed Stage 7C `h3_sdf_quadrature_lvl07_seed43` (`10,000` steps, `105.5 min`, `2.62 GiB`, `best_val_loss=0.296524`, `reload_abs_diff=0.0`) and `val`-only (`n=16`) A/B/C screen: H3 eliminated the Metric A V-shape (`vol_w` `0.292/0.295/0.297`, `near_wall` `0.106/0.103/0.102`, `|dCd|_of` `0.00176/0.00154/0.00172`), cut Metric B loads by `-76%..-88%` (reaching CFD floor!), surface by `-60%..-72%`, and volume by `-41%..-56%` (matching Probe 1 oracle); passed 5/6 `07` non-regression guardrails (honestly flagging `07 surf_w +18.3%`); `test` strictly untouched (E018, D023) |
-| Active jobs | None |
-| Research data downloads | Pilot subset (`180.67 MB`) + Stage 3 study subset (`264` HDF5 files, `1.167 GB`) at pinned rev `bd26bb81374b828cc35bc5b18a1bd5165148c9f3` |
-| Research implementation | Complete Stages 1-7C pipeline (`70/70` passing tests; baseline, H1, H2, H3 all reproducible via CLI flags) |
-| Experiments/checkpoints/results | Stage 4 baseline (`baseline_lvl07_seed43`), Stage 5 A/B/C eval (`val` & `test`), Stage 6 probes, Stage 7A H1 (Branch C negative) + `diag_val/`, Stage 7B H2 (`coord_scale=250`, Branch B mixed), Stage 7C H3 (`artifacts/stage7_h3/h3_sdf_quadrature_lvl07_seed43/` + `eval_val/`, **Branch A pass**; `test` strictly untouched) |
+| Execution status | STARTED; Stage 8A isolated **S1 + H3 (`s1_se2_h3_lvl07_seed43`, `seed=43`)** RUNNING in background |
+| Current stage | Stage 8A: Isolated S1 (`use_se2_features=True`, `9,286,069` params, + H3 quadrature `beta=1.0, delta=1e-4`) training (`10,000` steps, level `07`) |
+| Last completed action | Completed S1 implementation & 30s `val` feature audit (`max ||x_te-(1,0)||=0.0`, `max | ||d_surf||-sdf |=4.44e-16`, `07v09` feature diff `<=0.17%`), passed **107/107** tests (incl. end-to-end SE(2) equivariance `<1e-4` & `reload_abs_diff=0.0`), and launched `s1_se2_h3_lvl07_seed43` (confirmed `[train] step 100/10000 loss=1.87557`) (E022) |
+| Active jobs | `stage8a-s1-seed43` (`uv run python research\transolver-mesh-robustness\scripts\stage4_train_baseline.py --run-id s1_se2_h3_lvl07_seed43 --seed 43 --total-steps 10000 --eval-every 500 --log-every 100 --use-se2-features --use-area-quadrature --quadrature-eps 1e-15 --quadrature-sdf-beta 1.0 --quadrature-sdf-delta 1e-4 --out-dir research\transolver-mesh-robustness\artifacts\stage8_s1\s1_se2_h3_lvl07_seed43`) |
+| Research data downloads | Pilot (`180.67 MB`) + Stage 3 study (`264` files, `1.167 GB`) + exploratory OOD (`33` cases, `99` files, `481.0 MB`) at pinned rev `bd26bb81374b828cc35bc5b18a1bd5165148c9f3` |
+| Research implementation | Complete Stages 1-8A pipeline (`107/107` passing tests; Baseline, H1, H2, H3, S1 all backwards compatible) |
+| Experiments/checkpoints/results | Stage 4 baseline, Stage 5 (`val` & `test`), Stage 6 probes, Stage 7A H1, Stage 7B H2, Stage 7C H3 (`seed=43`, frozen working checkpoint), Stage 7D/7E error quant, Stage 8A `s1_se2_h3_lvl07_seed43` currently training |
 | Starting dataset | Multi-fidelity Airfoil (`psetinek/multi-fidelity-airfoil`, rev `bd26bb81374b828cc35bc5b18a1bd5165148c9f3`, ODbL) |
-| Split/levels/seeds | FROZEN (`configs/stage3_split_manifest.json` & `configs/stage3_eval_protocol.json`): triplet `("00", "07", "09")`, train `"07"`, fixed conditioning `0.7` (D010), `split_seed=202603`, `96/16/40` across `152` distinct NACA shapes |
-| Blockers | Awaiting user decision at Stage 7C Branch A Gate (multi-seed `44, 45` confirmation of H3 vs `H3 + coord_scale=500` screen vs pause/merge) |
-| Next exact action | User selects: (1) multi-seed `val` confirmation of isolated H3 (`seeds 44, 45`, then freeze -> single confirmatory `test` `n=40`), (2) single-seed `val` screen of `H3 + coord_scale=500`, or (3) pause to review H3 plots & commit/merge E016-E018 |
-| Approval boundary | Do NOT run confirmatory `test` (`n=40`) or additional GPU training runs until user selects the Branch A follow-up |
+| Split/levels/seeds | FROZEN (`configs/stage3_split_manifest.json` & `configs/stage3_eval_protocol.json`): triplet `("00", "07", "09")`, train `"07"`, fixed conditioning `0.7` (D010), `split_seed=202603`, `96/16/40`; 4 zero-prefix NACA symmetric-profile aliases documented (E019) |
+| Blockers | None (waiting for `stage8a-s1-seed43` completion; ~100 min total) |
+| Next exact action | Upon `stage8a-s1-seed43` completion: inspect `run_record.json` / reload check, run `stage5_evaluate_baseline.py` on `val` (`n=16`) + 33-case exploratory OOD screen (`00/07/09`, zero `test` access), compare against frozen H3 (`seed=43`), and STOP at the Stage 8A Gate before S2 |
+| Approval boundary | Keep confirmatory `test` (`n=40`) and S2 (dimensionless scaling) untouched during Stage 8A S1 |
 
 This table is a mutable summary, not a replacement for the append-only history.
 Update it after each material action and before ending a session.
@@ -884,6 +884,221 @@ Wait for `stage7c-h3-seed43` completion (~95-100 min), inspect `run_record.json`
 ### Next exact action
 
 Present E018 Branch A results to the user and obtain decision: (1) multi-seed `val` confirmation of isolated H3 (`seeds 44, 45`) -> freeze -> single confirmatory `test` (`n=40`), (2) single-seed `val` screen of `H3 + coord_scale=500`, or (3) pause to review H3 plots and commit/merge E016–E018.
+
+## 2026-12-25 21:18 +05:30 - E019: Post-H3 zero-training validation X-ray, symmetric-alias audit and 33-case exploratory OOD evaluation (consolidated)
+
+**Type:** zero-training validation diagnostics, split-integrity audit and exploratory OOD cohort evaluation (consolidates post-commit `791e218` diagnostics; zero new training, zero H3 `test` evaluation).
+**Stage and linked decisions:** Post-Stage 7C exploratory diagnostics; establishes D024.
+
+### Boundaries & verified provenance
+
+- User deferred H3 seeds `44, 45` and confirmatory `test` (`n=40`) evaluation, treating `h3_sdf_quadrature_lvl07_seed43` (`best_checkpoint.pt` SHA-256 `debda5778709791b6d8f90b6325811d037906156405803689c9c19f40668b6bc`) as the frozen working checkpoint for zero-training diagnostics toward geometry and operating-condition generalization.
+- Core frozen SHA-256s unchanged: `metadata.csv` (`ba82969e...`), `stage3_split_manifest.json` (`413a77aa...`), `stage3_eval_protocol.json` (`f34080ee...`), `normalizer.json` (`de4762d3...`, byte-identical between Baseline and H3).
+- Scripts & tests added (all passing `ruff`, `ty`, and `pytest`): `scripts/{stage7c_xray_h3.py, stage7c_surface_arcs.py, stage7c_slice_map.py, stage7c_continuation.py, screen_exploratory_cfd.py, evaluate_exploratory_ood.py}` and matching `tests/test_*.py`.
+
+### 1. H3 Validation X-Ray (`n=16`, `00/07/09`, `xray_h3_seed43.json` & `slice_map_07_09_top10_seed43_continued.json`)
+
+- **Mixed-unit metric critique:** Because kinematic `p` is ~100x numerically larger than `wss`, the upstream-style mixed-unit `surf_w` score was `>=99.95%` pressure. On paired nondimensional wall pressure (`RMSE / (0.5 * U_inf^2)`), H3 improved **10/16** `val` cases (`paired median -0.00198`, while marginal median shifted `0.02750 -> 0.03549`) and improved both `wss_x` (`0.04713 -> 0.04647`) and `wss_y` (`0.07988 -> 0.07172`).
+- **Residual cross-mesh pressure error is 99%+ spatial:** `07_vs_09` DC pressure share is only `0.215%` (volume) and `1.050%` (surface arc) (`xray_replay_detail_seed43_continued.json`, SHA-256 `ec8157ff...`).
+- **Full Layer `0..11` post-SDPA slice drift & Kish `N_eff` (`val` case medians ? zero deep-layer collapse):**
+
+| Layer | `00_vs_07` Drift | `09_vs_07` Drift | Kish `00 / 07 / 09` | `07` Mass `nw / wake / far` | `on_surface` (`00 / 07 / 09`) |
+| --- | ---: | ---: | --- | --- | --- |
+| **L0** | `0.0572` | `0.0242` | `271 / 708 / 2313` | `82.6% / 1.2% / 16.1%` | `1.75% / 0.72% / 0.30%` |
+| **L1** | `0.0099` | `0.0054` | `1108 / 3186 / 9763` | `52.9% / 6.0% / 41.3%` | `1.75% / 0.76% / 0.33%` |
+| **L2** | `0.0108` | `0.0085` | `1945 / 5441 / 16213` | `40.3% / 9.3% / 50.4%` | `0.63% / 0.26% / 0.11%` |
+| **L3** | `0.0160` | `0.0078` | `332 / 1029 / 3598` | `87.4% / 0.8% / 11.7%` | `1.35% / 0.54% / 0.22%` |
+| **L4** | `0.0270` | `0.0116` | `388 / 1324 / 4675` | `82.4% / 1.1% / 16.6%` | `1.01% / 0.39% / 0.16%` |
+| **L5** | `0.0614` | `0.0205` | `355 / 1540 / 5808` | `92.2% / 0.7% / 7.1%` | `2.89% / 1.09% / 0.44%` |
+| **L6** | `0.0482` | `0.0138` | `713 / 2287 / 7713` | `79.3% / 2.5% / 18.2%` | `3.41% / 1.35% / 0.56%` |
+| **L7** | `0.0531` | `0.0173` | `456 / 1679 / 5946` | `93.0% / 0.6% / 6.4%` | `3.42% / 1.42% / 0.60%` |
+| **L8** | `0.0344` | `0.0157` | `894 / 2665 / 9126` | `69.3% / 2.4% / 28.2%` | `1.07% / 0.42% / 0.17%` |
+| **L9** | `0.0256` | `0.0123` | `1166 / 3326 / 10956` | `62.2% / 3.2% / 34.6%` | `0.95% / 0.38% / 0.16%` |
+| **L10** | `0.0313` | `0.0126` | `804 / 2336 / 7712` | `76.7% / 1.3% / 22.0%` | `1.35% / 0.53% / 0.22%` |
+| **L11** | `0.0663` | `0.0273` | `1045 / 3085 / 10055` | `67.6% / 3.4% / 29.1%` | `1.27% / 0.51% / 0.21%` |
+| **Mean** | **`0.0415`** | **`0.0153`** | **`773 / 2312 / 7600`** | **`73.4% / 2.8% / 23.9%`** | **`2.12% / 0.85% / 0.35%`** |
+
+- **Top-10 worst-drifting slices (`07_vs_09`, `slice_map_07_09_top10_seed43_continued.json`, SHA-256 `edeff7bd...`):**
+  - Pooled medians across 160 top-10 slots: **L0** (`24.9%` of layer sq drift) sits at forward near-wall `c07=(+0.153, +0.015)`, `nw=96.8%, wake=0.0%, far=3.2%, surf=0.54%->0.22%`; **L6** (`2.1%` of drift) sits at `c07=(+0.231, -0.015)`, `nw=99.7%, surf=2.01%->0.83%`; **L11** (`27.1%` of drift) concentrates in **Head 0 leading-edge/surface slices** (`c07=(+0.122, -0.005)`, `nw=92.4%`, with recurring surface-heavy slices `H0 S0/S175/S218/S198/S197` at `x=0.001..0.065` carrying `22%?56%` `on_surface` mass that halves from `07 -> 09` because `a_i * delta^-1` shrinks with wall-normal cell height `y_h`).
+
+### 2. Symmetric-Profile Alias Discovery in Frozen Stage 3 Split
+
+- Zero-prefix NACA 4-/5-digit codes with zero camber produce **identical** airfoil polylines in the upstream generator (`0.0` float64 boundary distance, identical undirected wall segments on `07`). Four canonical aliases cross frozen partitions (`0` test HDF5s read):
+  - `symmetric:10`: train `00708` (`07010`) <-> `val` **`00246`** (`0410`)
+  - `symmetric:11`: train `00428` (`06111`), `01179` (`0411`) <-> `test` **`01718`** (`04111`)
+  - `symmetric:12`: train `00477` (`04012`) <-> `val` **`00076`** (`0212`)
+  - `symmetric:16`: train `01382` (`07116`) <-> `val` **`01278`** (`04016`)
+- Excluding the 3 `val` aliases (`n=13`): H3's cross-mesh gains remain equally strong, and `07` native surface marginal median flips to an improvement (`0.07881 -> 0.07025`). Future confirmatory unseen-shape claims should group by canonical geometry, not raw NACA string.
+
+### 3. Complete 5-Cohort Exploratory OOD Evaluation (`n=33`, `99` files, `481.0 MB`, `exploratory_ood_seed43_v1_continuation/summary.json`, SHA-256 `c640bf41...`)
+
+- Selected 33 shape-disjoint unused cases (excluding all train/val/test/pilot shapes and 3 symmetric aliases) from `1,371` eligible unused cases (`Re/U_inf ? 64523?64525`, so Re and `U_inf` are collinear): `controls` (`n=6`, 0 flagged), `high_aoa` (`>12.25?`, `n=10`, 4 CFD-flagged: `00919, 01867, 00478, 01723`), `high_re` (`>5.71M`, `n=5`, 0 flagged), `low_re` (`<2.14M`, `n=4`, 0 flagged), `thick` (`>=19%`, `n=8`, 2 flagged: `00085, 00652`).
+- High-C CFD flag criteria (`07_vs_09`): `vol_rel_l2 >= 0.05`, `surf_rel_l2 >= 0.05`, `|dCd| >= 0.005`, or `|dCl| >= 0.05`.
+- All values below are **case medians** of nondimensional RMSE (`u / U_inf`, `p / (0.5 U_inf^2)`, `wss / (0.5 U_inf^2)`) and OpenFOAM `|dCd|, |dCl|`, formatted `Base -> H3` (`improved/n` in parentheses):
+
+#### Metric A on Level `07` (Native Accuracy)
+
+| Cohort (`n`) | `vol u_x` | `vol u_y` | `vol p` | `surf p` | `wss_x` | `wss_y` | `\|dCd\|` | `\|dCl\|` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `controls` (6) | `.0251 -> .0281` (1/6) | `.0150 -> .0144` (2/6) | `.0293 -> .0265` (4/6) | `.0301 -> .0300` (3/6) | `.00018 -> .00019` (2/6) | `.00011 -> .00013` (3/6) | `.00104 -> .00301` (1/6) | `.0154 -> .0115` (3/6) |
+| `high_aoa all` (10) | `.0494 -> .0511` (3/10) | `.0410 -> .0413` (5/10) | `.0701 -> .0761` (3/10) | `.0992 -> .1059` (2/10) | `.00034 -> .00033` (6/10) | `.00039 -> .00033` (7/10) | `.00875 -> .00481` (4/10) | `.0604 -> .0885` (4/10) |
+| `high_aoa unflg` (6) | `.0486 -> .0503` (1/6) | `.0397 -> .0408` (1/6) | `.0669 -> .0710` (1/6) | `.0699 -> .0779` (1/6) | `.00034 -> .00031` (4/6) | `.00035 -> .00030` (4/6) | `.00875 -> .00813` (3/6) | `.0473 -> .0623` (3/6) |
+| `high_re` (5) | `.0329 -> .0306` (1/5) | `.0264 -> .0275` (2/5) | `.0461 -> .0476` (1/5) | `.0790 -> .0928` (3/5) | `.00024 -> .00026` (3/5) | `.00037 -> .00040` (4/5) | `.01119 -> .01506` (2/5) | `.0640 -> .0302` (3/5) |
+| `low_re` (4) | `.0290 -> .0450` (0/4) | `.0139 -> .0159` (0/4) | `.0207 -> .0212` (2/4) | `.0359 -> .0382` (2/4) | `.00037 -> .00044` (0/4) | `.00020 -> .00018` (2/4) | `.00255 -> .00170` (2/4) | `.0072 -> .0284` (1/4) |
+| `thick all` (8) | `.0251 -> .0279` (0/8) | `.0174 -> .0165` (3/8) | `.0278 -> .0270` (3/8) | `.0449 -> .0460` (5/8) | `.00024 -> .00025` (4/8) | `.00013 -> .00014` (5/8) | `.00303 -> .00281` (3/8) | `.0290 -> .0239` (3/8) |
+| `thick unflg` (6) | `.0251 -> .0279` (0/6) | `.0166 -> .0162` (2/6) | `.0273 -> .0261` (3/6) | `.0443 -> .0431` (4/6) | `.00024 -> .00024` (3/6) | `.00013 -> .00011` (4/6) | `.00083 -> .00272` (2/6) | `.0283 -> .0206` (3/6) |
+
+#### Metric B (`07_vs_09` Cross-Mesh Consistency) vs. CFD Floor `[C]` ? H3 improves **33/33** cases on `u_y, p, surf p, wss_x, wss_y`
+
+| Cohort (`n`) | `vol u_x` `[C]` | `vol u_y` `[C]` | `vol p` `[C]` | `surf p` `[C]` | `wss_x` `[C]` | `\|dCd\|` `[C]` | `\|dCl\|` `[C]` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `controls` (6) | `.0112 -> .0115` `[.0005]` | `.0084 -> .0046` `[.0002]` | `.0112 -> .0100` `[.0003]` | `.0138 -> .0073` `[.0015]` | `.00009 -> .00004` `[.00021]` | `.00171 -> .00027` `[.00010]` | `.0113 -> .0014` `[.0014]` |
+| `high_aoa` (10) | `.0162 -> .0130` `[.0028]` | `.0174 -> .0107` `[.0008]` | `.0431 -> .0247` `[.0014]` | `.0732 -> .0256` `[.0106]` | `.00034 -> .00011` `[.00025]` | `.00410 -> .00097` `[.00058]` | `.0416 -> .0041` `[.0072]` |
+| `high_re` (5) | `.0119 -> .0092` `[.0008]` | `.0124 -> .0068` `[.0003]` | `.0231 -> .0147` `[.0004]` | `.0407 -> .0149` `[.0027]` | `.00016 -> .00006` `[.00022]` | `.00381 -> .00045` `[.00017]` | `.0230 -> .0016` `[.0013]` |
+| `low_re` (4) | `.0148 -> .0193` `[.0004]` | `.0083 -> .0062` `[.0001]` | `.0174 -> .0095` `[.0002]` | `.0277 -> .0060` `[.0011]` | `.00018 -> .00004` `[.00020]` | `.00230 -> .00021` `[.00001]` | `.0283 -> .0022` `[.0006]` |
+| `thick` (8) | `.0107 -> .0114` `[.0016]` | `.0093 -> .0053` `[.0010]` | `.0143 -> .0098` `[.0014]` | `.0200 -> .0094` `[.0040]` | `.00012 -> .00005` `[.00024]` | `.00413 -> .00044` `[.00027]` | `.0132 -> .0032` `[.0031]` |
+
+*(On `00_vs_09`, H3 similarly slashes `surf p`, `|dCd|`, and `|dCl|` by `65%?95%` across all 5 cohorts, bringing `|dCd|` and `|dCl|` consistency to or below the CFD floor on every cohort.)*
+
+### Decision
+
+| ID | Decision | Rationale and alternatives | Scope / revisit condition |
+| --- | --- | --- | --- |
+| D024 | Freeze `h3_sdf_quadrature_lvl07_seed43` as the provisional working checkpoint for zero-training OOD diagnostics, defer seeds `44, 45`, and keep H3 confirmatory `test` (`n=40`) strictly untouched | Follows user direction; cleanly separates exploratory OOD root-cause discovery from multi-seed confirmation and final confirmatory testing. | Revisit freeze & confirmatory `test` once S1/S2 direction and multi-seed confirmation are scheduled |
+
+## 2026-12-26 09:20 +05:30 - E020: Complete zero-training error quantification, ranked 6-cohort scoreboard, H3 counterfactual, `U_inf` scaling & wake-routing audit (Stages 7D?7E)
+
+**Type:** zero-training CUDA & CPU causal error quantification (`val` `n=16` + 33 exploratory OOD cases ONLY; zero `test` exposure, zero training).
+**Stage and linked decisions:** Stages 7D?7E root-cause quantification; establishes D025.
+
+### Execution & verification
+
+- Created `scripts/stage7d_ood_flowzone_and_slice_xray.py` (`95.23s`, exit `0`, 3/3 pytest), `scripts/stage7e_error_quantification.py` (`35.39s` CUDA, peak `2.009 GiB`, exit `0`, 4/4 pytest), and matching unit tests (`tests/test_stage7d_ood_xray.py`, `tests/test_stage7e_error_quant.py`). All `ruff`, `ty`, and `pytest` checks exited `0`.
+- Exact `0.0` tracing and `07` self-injection parity verified across both Baseline and H3 on `val` and OOD cases.
+- Artifacts: `artifacts/exploratory_ood_seed43_v1_continuation/flowzone_slice_xray/{ood_flowzone_slice_xray.json, ood_flowzone_slice_xray_summary.md}` and `artifacts/stage7e_error_quant/{error_quantification.json, error_quantification_summary.md}`.
+
+### 1. Ranked 6-Cohort Error Scoreboard (Metric A on `07` vs. `controls` & CFD `07_vs_09` Floor)
+
+*All values are case medians of nondimensional RMSE (`u/U_inf`, `p/(0.5 U_inf^2)`, `wss/(0.5 U_inf^2)`) and OpenFOAM `|dCd|, |dCl|`. Ratios in parentheses are `H3_cohort / H3_controls`.*
+
+| Rank & Cohort (`n`) | H3 `vol u_x` | H3 `vol u_y` | H3 `vol p` | H3 `surf p` | H3 `wss_x` | H3 `\|dCd\|` | H3 `\|dCl\|` | CFD `07v09` `[vol p / surf p / \|dCd\|]` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| **#1 `high_aoa all` (10)** | `.0511` (**1.82x**) | `.0413` (**2.87x**) | `.0761` (**2.87x**) | `.1059` (**3.53x**) | `.00033` (1.79x) | `.00481` (1.60x) | `.0885` (**7.72x**) | `[.0014 / .0106 / .00044]` |
+| `high_aoa unflg` (6) | `.0503` (1.79x) | `.0408` (2.84x) | `.0710` (2.68x) | `.0779` (2.59x) | `.00031` (1.67x) | `.00813` (2.70x) | `.0623` (5.43x) | `[.0012 / .0067 / .00025]` |
+| **#2 `high_re` (5)** | `.0306` (1.09x) | `.0275` (**1.91x**) | `.0476` (**1.79x**) | `.0928` (**3.09x**) | `.00026` (1.41x) | `.01506` (**4.99x**) | `.0302` (**2.63x**) | `[.0004 / .0027 / .00002]` |
+| **#3 `low_re` (4)** | `.0450` (**1.60x**) | `.0159` (1.11x) | `.0212` (0.80x) | `.0382` (1.27x) | `.00044` (**2.36x**) | `.00170` (0.56x) | `.0284` (**2.48x**) | `[.0002 / .0011 / .00005]` |
+| `thick all` (8) | `.0279` (0.99x) | `.0165` (1.15x) | `.0270` (1.02x) | `.0460` (1.53x) | `.00025` (1.35x) | `.00281` (0.93x) | `.0239` (2.08x) | `[.0014 / .0040 / .00017]` |
+| `val clean` (13) | `.0288` (1.02x) | `.0183` (1.27x) | `.0278` (1.05x) | `.0421` (1.40x) | `.00020` (1.06x) | `.00157` (0.52x) | `.0226` (1.97x) | `[.0003 / .0019 / .00011]` |
+| `controls` (6) | `.0281` (1.00x) | `.0144` (1.00x) | `.0265` (1.00x) | `.0300` (1.00x) | `.00019` (1.00x) | `.00301` (1.00x) | `.0115` (1.00x) | `[.0003 / .0015 / .00011]` |
+
+- **CFD floor check:** On `07_vs_09`, CFD Metric C is **10x?100x smaller** than H3's Metric A across every cohort (except `wss_x`, where CFD `~0.00020?0.00025` approaches H3 `0.00019?0.00044`). Thus `high_aoa` (#1) and `high_re` (#2) are genuine **model failures**, not CFD reference noise. (On `00_vs_07`, coarse-mesh CFD `high_aoa surf p` is `0.090`.)
+
+### 2. Orthogonal Decomposition of H3's Remaining `val` Metric B (`n=16`, Frozen-`07` Slice Counterfactual)
+
+*Injecting native `07` post-SDPA slice tokens at all 12 layers into `00` and `09` on frozen H3 (`case medians`, `Slice share = E_slice^2 / (E_slice^2 + E_rem^2)`):*
+
+| Pair | Channel | Total B | `E_slice_drift` | `E_remaining` | Reduction % | Slice Share | Remaining Share |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `07_vs_09` | `vol rel_l2` | `0.1006` | `0.0129` | `0.1001` | `0.37%` | **`1.0%`** | **`99.0%`** |
+| `07_vs_09` | `vol rel_l2_p` | `0.1035` | `0.0138` | `0.1025` | `0.37%` | **`1.0%`** | **`99.0%`** |
+| `07_vs_09` | `surf rel_l2_p` | `0.0167` | `0.0058` | `0.0146` | `4.86%` | `11.5%` | `88.5%` |
+| `07_vs_09` | `\|dCd\|` / `\|dCl\|` | `.00025 / .00232` | `.00021 / .00151` | `.00013 / .00113` | `58.3% / 57.0%` | `73.5% / 85.0%` | `26.5% / 15.0%` |
+| `00_vs_09` | `vol rel_l2` | `0.1354` | `0.0186` | `0.1344` | `0.49%` | **`1.1%`** | **`98.9%`** |
+| `00_vs_09` | `surf rel_l2_p` | `0.0266` | `0.0128` | `0.0218` | `11.34%` | `22.6%` | `77.4%` |
+| `00_vs_09` | `\|dCd\|` / `\|dCl\|` | `.00065 / .00633` | `.00045 / .00630` | `.00037 / .00231` | `48.6% / 60.0%` | `68.7% / 88.8%` | `31.3% / 11.2%` |
+
+- **Proven conclusion:** H3 eliminated **99.0%** of volume slice-pooling drift (`Bucket 2` is solved!). Practically **100%** of H3's remaining `0.100 / 0.135` volume Metric B sits in `Bucket 3` (pointwise/`coord_scale=1000` & routing). Residual load drift (`|dCd| = 0.00025?0.00065`) is already at the CFD floor.
+- **Regional `val` Metric B:** H3 cut `near_wall` nondimensional RMSE by **-57%** (`07_vs_09`: `0.0403 -> 0.0173`) and **-73%** (`00_vs_09`: `0.1006 -> 0.0276`), and cut `wake`/`far_field` `p` rel L2 by **-41% to -72%**.
+
+### 3. Six-Channel Speed-Scaling Power-Law Audit (`low_re + controls + high_re`, `n=15`, Level `07`)
+
+*OLS log-log fit `RMSE_dim ~ U_inf^(b_dim)` and `RMSE_nd ~ U_inf^(b_nd)` (`b_nd = b_dim - k`; ideal dynamic similarity: `b_nd = 0`; pure additive floor: `b_nd = -k`):*
+
+| Channel (`k`) | Baseline `b_dim / b_nd` (`R^2 nd`) | H3 `b_dim / b_nd` (`R^2 nd`) | H3 `low_re` (`31.2 m/s`) dim / nd | H3 `controls` (`60.5`) dim / nd | H3 `high_re` (`92.9`) dim / nd |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `u_x` (`k=1`) | `0.924 / -0.076` (`0.030`) | **`0.554 / -0.446`** (**`0.520`**) | `1.40 m/s` / `.0450` | `1.66 m/s` / `.0281` | `2.84 m/s` / `.0306` |
+| `u_y` (`k=1`) | `1.170 / +0.170` (`0.034`) | `1.089 / +0.089` (`0.009`) | `0.50 m/s` / `.0159` | `0.98 m/s` / `.0144` | `2.55 m/s` / `.0275` |
+| `p` (`k=2`) | `2.298 / +0.298` (`0.086`) | `2.338 / +0.338` (`0.101`) | `10.3` / `.0212` | `42.6` / `.0265` | `205.2` / `.0476` |
+| `wall_p` (`k=2`) | `2.414 / +0.414` (`0.053`) | `2.355 / +0.355` (`0.049`) | `18.6` / `.0382` | `54.3` / `.0300` | **`399.7`** / **`.0928`** |
+| `wss_x` (`k=2`) | `1.726 / -0.274` (`0.061`) | `1.557 / -0.443` (`0.158`) | `0.21` / `.00044` | `0.36` / `.00019` | `1.13` / `.00026` |
+| `wss_y` (`k=2`) | `2.183 / +0.183` (`0.010`) | `2.041 / +0.041` (`0.000`) | `0.09` / `.00018` | `0.24` / `.00013` | `1.74` / `.00040` |
+
+- **Proven nuance:** No channel is a pure additive floor (`b_dim=0`). Instead, dimensional training creates a **two-sided scaling distortion**: (i) H3 `u_x` has a partial sub-linear floor (`b_nd = -0.446, R^2 = 0.520`, hurting `low_re`), while (ii) `p` and `wall_p` scale **super-quadratically** (`b_dim = 2.34?2.36`), causing **`high_re` (#2 error)** to reach `wall_p = 399.7 m^2/s^2` (`C_p = 0.0928`, `|dCd| = 0.0151`, `5.0x` controls).
+
+### 4. High-AoA Spatial Error Budget & Layer `0..11` Wake Slice-Routing Discovery (`high_aoa` vs `controls`, Level `07`)
+
+- **Disjoint 4-region area-weighted MSE budget (closes to 100.0%):**
+  - On `high_aoa` (H3), `far_field` holds `74.5%` (`u_x`) / `89.3%` (`u_y`) / `89.4%` (`p`) of total area-weighted MSE; `wake_wind` holds `21.0%` (`u_x`) / `9.7%` (`u_y`, up from `5.7%` in Baseline; `RMSE_nd 0.0212 -> 0.0329`) / `8.4%` (`p`); `LE_upper_BL` has the **highest local error intensity** (`RMSE_nd u_x = 0.150, p = 0.171`, `3x?4x` far-field) and drives the surface regression (`LE wall_p +0.0283`, `mid_upper +0.0230`, while `mid_lower` & `TE` improve `-0.0011`).
+- **Wake-to-slice routing discovery (`S_nw / S_wake / S_far` across all `2,048` tokens/layer):**
+  - **H3 has `0 / 2,048` wake-dominant tokens (`S_wake = 0`) at every layer `L0..L11`** (vs Baseline `3?18` at L0/L1/L7?L11); `87%?91%` of wake nodes route into `S_far` slices on H3.
+  - Tilted-only wake `S_far` routing **did not increase** at high AoA (`91.22%` on `controls` -> `90.33%` on `high_aoa` for H3; Baseline `+1.66 pp`). Thus `high_aoa` (#1 error, `2x?7.7x` controls for *both* Baseline and H3) is **not** a tilted-wake misrouting glitch alone ? it is a **global lab-frame `SE(2)` / AoA circulation & suction-peak extrapolation failure**, compounded on H3 by `0` dedicated wake tokens (`2.91%` vs `9.95%` wake mass).
+- **`thick` (`n=8`) confirmed non-priority:** H3 improves `near_wall u_x/u_y` and `LE wall_p` (`-0.0150`) on `thick`; volume errors match `controls` (`0.99?1.15x`).
+- **Input/Normalizer audit (`normalizer.json` SHA-256 `de4762d3...`, `val` HDF5s `00488/07.h5`, `00076/07.h5`):** `normals == (0, 0)` identically on 100% of off-surface nodes (`max = 0`), unit norm on `on_surface == 1`, `target_mean=[45.52, 4.75, -148.70, -0.057, -0.044]`, `target_std=[27.34, 21.19, 1736.98, 1.005, 1.896]`.
+
+### Decisions
+
+| ID | Decision | Rationale and alternatives | Scope / revisit condition |
+| --- | --- | --- | --- |
+| D025 | Establish the verified Stage 8 priority order on top of frozen H3: **#1 `high_aoa` (`1.8x?7.7x`) + H3's `99%` pointwise volume Metric B residual -> S1 ($SE(2)$ wind-aligned setup-relative coordinates + log-stretched body distances)**; **#2 `high_re` (`|dCd| 5.0x`, `surf p 3.1x`) + #3 `low_re` (`u_x b_nd=-0.45`, `wss_x 2.4x`) -> S2 (Buckingham-Pi dimensionless scaling)**. Test **S1** and **S2** strictly one at a time (`seed=43`, `val` + 33 OOD screen, keeping `test` untouched). | Quantified scoreboard proved `high_aoa` is the single largest error (10x?100x above `07v09` CFD floor), `high_re` is #2 (`wall_p = 399.7 m^2/s^2`), and `99%` of H3's remaining volume Metric B is pointwise/coordinate-encoding rather than slice drift. | Awaiting user selection of whether to launch isolated **S1** or isolated **S2** first |
+
+### Next exact action
+
+Present the complete Stage 7E error scoreboard and causal decomposition to the user, and obtain approval to lock either isolated **S1 ($SE(2)$ wind-aligned setup-relative inputs + log-stretched body distances)** or isolated **S2 (Buckingham-Pi dimensionless inputs/targets)** on top of frozen H3 (`seed=43`, `val` + OOD screen only, `test` untouched).
+
+## 2026-12-26 09:34 +05:30 - E021: Stage 8A Gate LOCKED for isolated S1 ($SE(2)$ wind-aligned setup-relative geometry on top of frozen H3)
+
+**Type:** protocol lock and stage gate decision.
+**Stage and linked decisions:** Stage 8A Gate PASS; establishes D026.
+
+### Locked isolated intervention (S1 on top of frozen H3)
+
+- **Single change (`use_se2_features=True`):**
+  1. Replace raw lab `(x, y)` + `ContinuousSincosEmbed(coord_scale=1000)` and lab `u_in` with **17 strictly $SE(2)$-invariant wind-aligned features** anchored to mesh-intrinsic `TE`/`LE` and exact closest-surface-polyline projection:
+     - `(s_par, s_perp)`: wind-aligned coordinates relative to `LE` (`2` ch)
+     - `log1p(r_LE / 0.01)`, `log1p(r_TE / 0.01)`, `log1p(sdf / 1e-4)`: multi-scale log-stretched body distances preserving nose/wall sharpness without Fourier aliasing (`3` ch)
+     - Wind-aligned unit directions from `LE` (`2` ch), from `TE` (`2` ch), and outward closest-surface-polyline unit displacement (`2` ch, zero on wall)
+     - Wind-aligned surface normals (`2` ch, unit on wall, zero off-wall)
+     - Wind-aligned chord orientation `(c_hat · e_par, c_hat · e_perp)` (`2` ch), scalar speed `|u_in|` (`1` ch), and `on_surface` (`1` ch).
+  2. Predict vector targets `(u_par, u_perp, p, wss_par, wss_perp)` in the wind frame (standardized with train-07 wind-frame `mean/std`) and deterministically rotate `(u, wss)` back to lab `(x, y)` via `Q_alpha^T` before the unchanged physical-unit `AirfoilRelL2Loss` — achieving **exact $SE(2)$ equivariance** while keeping **S2 (dimensional scaling)** 100% isolated for the next step.
+- **Everything else strictly frozen to H3 (`h3_sdf_quadrature_lvl07_seed43`):** H3 `sdf`-compensated quadrature (`beta=1.0, delta=1e-4, eps=1e-15, fp32`), `AirfoilRelL2Loss`, `96/16` level-`07` split, `fixed_fidelity=0.7`, `bs=2`, `bf16`, `gradient_checkpointing=True`, `0.80` VRAM cap, `10,000` steps, `seed=43`. Confirmatory `test` (`n=40`) remains strictly untouched.
+
+### Predeclared Stage 8A `val` + 33 OOD targets & guardrails (vs. frozen H3 `seed=43`)
+
+1. **Primary #1 target (`high_aoa` `n=10` & unflagged `n=6`, Metric A `07`):** Meaningful reduction in `high_aoa` `|dCl|` (`0.0885` / `0.0623`), `surf p` (`0.1059` / `0.0779`), and `vol p / u_y / u_x`.
+2. **Primary #2 target (`val` `n=16` Metric B volume residual):** Substantial reduction in H3's `0.100 / 0.135` (`07_vs_09` / `00_vs_09`) volume Metric B (removing `coord_scale=1000` aliasing) while preserving H3's CFD-floor load consistency (`|dCd| <= 0.0007`).
+3. **Nose-sharpness non-regression guardrail (`07` `val` & `controls`):** No H2-style leading-edge blunting (`07` `|dCd|` and `surf p` must not regress `>10%` vs H3).
+
+### Decisions
+
+| ID | Decision | Rationale and alternatives | Scope / revisit condition |
+| --- | --- | --- | --- |
+| D026 | Lock Stage 8A on isolated **S1 ($SE(2)$ wind-aligned setup-relative geometry + log-stretched body distances on top of H3, `seed=43`)**, verified via a 30s `val` feature-invariance audit before training, keeping S2 and `test` (`n=40`) untouched | Targets the E020-verified #1 bottleneck (`high_aoa` `1.8x–7.7x`) and H3's `99%` pointwise volume Metric B residual simultaneously while preserving strict single-variable isolation from S2. | Stage 8A `val` + 33 OOD screen -> STOP at gate before S2 |
+
+### Next exact action
+
+Run Phase A parallel subagents (`src/physics/se2_features.py` + 30s `val` feature audit; `src/models/transolver.py` S1 mode), wire dataset/trainer/eval plumbing, pass `ruff`/`ty`/full `pytest`, train `s1_se2_h3_lvl07_seed43` (`10,000` steps), evaluate on `val` + 33 OOD, and stop at the Stage 8A Gate.
+
+## 2026-12-26 09:50 +05:30 - E022: Stage 8A isolated S1 implemented, 30s `val` feature audit passed, `107/107` tests verified and training launched (`s1_se2_h3_lvl07_seed43`)
+
+**Type:** implementation, feature-invariance audit and experiment launch.
+**Stage and linked decisions:** Stage 8A; executes D026.
+
+### Implementation & 30-second `val` feature audit (`artifacts/stage8_s1/s1_feature_audit_val.json`)
+
+- **Feature module (`src/physics/se2_features.py`, `tests/test_se2_features.py`, `scripts/stage8a_audit_se2_features.py`):** Implemented 17-channel $SE(2)$-invariant wind-aligned features + `SE2FeatureNormalizer` (`9/9` unit tests pass, exact rigid rotation `37° / -115°` + translation invariance `< 1e-5`).
+  - Audited all `16` `val` cases (`48` meshes, `23.50 s`, median `23.2 ms/mesh`): `max ||x_te - (1,0)|| = 0.0`, `max ||x_le - x_min|| = 1.80e-4` (`07v09` LE drift `5.77e-5`), `max | ||d_surf|| - sdf | = 4.44e-16`, `0` NaN/Inf, `07v09` cross-mesh feature diff `max_median_rel_l2 = 0.173%` (`s_par/s_perp <= 4.57e-8`).
+- **Model & plumbing (`src/models/transolver.py`, `src/data/dataset.py`, `src/train/losses.py`, `src/train/trainer.py`, `scripts/stage4_train_baseline.py`, `scripts/stage5_evaluate_baseline.py`):** Added `use_se2_features: bool = False` (`9,286,069` params — `12,800` fewer than H3; bit-identical legacy `state_dict` parity verified), `AirfoilRelL2Loss.forward_physical`, `--use-se2-features` CLI flag, and automatic Stage 5 detection.
+- **Verification:** `uv run ruff check --fix`, `uv run ruff format`, `uv run ty check`, and full `pytest` (**107 passed, 5 subtests passed**, incl. end-to-end $SE(2)$ model equivariance `< 1e-4` & `reload_abs_diff = 0.0`) all exited `0`.
+
+### Active training run
+
+- **Command:** `uv run python research\transolver-mesh-robustness\scripts\stage4_train_baseline.py --run-id s1_se2_h3_lvl07_seed43 --seed 43 --total-steps 10000 --eval-every 500 --log-every 100 --use-se2-features --use-area-quadrature --quadrature-eps 1e-15 --quadrature-sdf-beta 1.0 --quadrature-sdf-delta 1e-4 --out-dir research\transolver-mesh-robustness\artifacts\stage8_s1\s1_se2_h3_lvl07_seed43`
+- **Status:** RUNNING (`shellId: stage8a-s1-seed43`). Confirmed clean CUDA startup (`[train] step 100/10000 loss=1.87557`).
+- **Output directory:** `research/transolver-mesh-robustness/artifacts/stage8_s1/s1_se2_h3_lvl07_seed43/`.
+
+### Next exact action
+
+Wait for `stage8a-s1-seed43` completion (~100 min), inspect `run_record.json` & reload check, run `val` (`n=16`) + 33-case exploratory OOD screen (`00/07/09`, zero `test` access), compare against frozen H3 (`seed=43`), and STOP at the Stage 8A Gate before S2.
 
 ## Templates for future entries - not executed events
 

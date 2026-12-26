@@ -62,6 +62,12 @@ def main() -> int:
         default=defaults.use_area_quadrature,
         help="Use normalized nodal areas in slice attention.",
     )
+    parser.add_argument(
+        "--use-se2-features",
+        action="store_true",
+        default=defaults.use_se2_features,
+        help="Use SE(2)-invariant inputs and predict in the wind frame.",
+    )
     parser.add_argument("--quadrature-eps", type=float, default=defaults.quadrature_eps)
     parser.add_argument(
         "--quadrature-sdf-beta",
@@ -145,6 +151,7 @@ def main() -> int:
         eval_every=args.eval_every,
         log_every=args.log_every,
         use_area_quadrature=args.use_area_quadrature,
+        use_se2_features=args.use_se2_features,
         quadrature_eps=args.quadrature_eps,
         quadrature_sdf_beta=args.quadrature_sdf_beta,
         quadrature_sdf_delta=args.quadrature_sdf_delta,

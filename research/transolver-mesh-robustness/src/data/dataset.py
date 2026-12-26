@@ -2,12 +2,13 @@
 
 from collections.abc import Sequence
 from pathlib import Path
-from typing import TypedDict
+from typing import NamedTuple, NotRequired, TypedDict
 
 import numpy as np
 import torch
 from numpy.typing import NDArray
 from physics.quadrature import sdf_compensated_area_weights
+from physics.se2_features import SE2FeatureNormalizer, build_se2_features
 from torch.nn.utils.rnn import pad_sequence
 from torch.utils.data import Dataset
 
@@ -15,7 +16,12 @@ from .hdf5_io import AirfoilSample, load_airfoil_hdf5
 from .normalization import AirfoilNormalizer
 
 
-class _UnweightedAirfoilMeshItem(TypedDict):
+class _SE2Fields(TypedDict):
+    rot_lab_to_wind: NotRequired[torch.Tensor]
+    targets_phys: NotRequired[torch.Tensor]
+
+
+class _UnweightedAirfoilMeshItem(_SE2Fields):
     coords: torch.Tensor
     features: torch.Tensor
     targets: torch.Tensor
@@ -30,7 +36,7 @@ class AirfoilMeshItem(_UnweightedAirfoilMeshItem):
     node_weights: torch.Tensor
 
 
-class AirfoilMeshBatch(TypedDict):
+class AirfoilMeshBatch(_SE2Fields):
     coords: torch.Tensor
     features: torch.Tensor
     targets: torch.Tensor
@@ -41,6 +47,14 @@ class AirfoilMeshBatch(TypedDict):
     sample_id: list[str]
     fidelity_id: list[str]
     n_nodes: list[int]
+
+
+class _CachedSE2Sample(NamedTuple):
+    coords: NDArray[np.float32]
+    features: NDArray[np.float32]
+    targets: NDArray[np.float32]
+    rot_lab_to_wind: NDArray[np.float32]
+    targets_phys: NDArray[np.float32]
 
 
 class AirfoilMeshDataset(Dataset[AirfoilMeshItem]):
@@ -54,6 +68,7 @@ class AirfoilMeshDataset(Dataset[AirfoilMeshItem]):
         fixed_fidelity: float | None = None,
         quadrature_sdf_beta: float = 0.0,
         quadrature_sdf_delta: float = 1e-4,
+        se2_normalizer: SE2FeatureNormalizer | None = None,
     ) -> None:
         if max_nodes is not None and max_nodes <= 0:
             raise ValueError("max_nodes must be positive")
@@ -88,6 +103,26 @@ class AirfoilMeshDataset(Dataset[AirfoilMeshItem]):
                     "expected finite nonnegative weights with a positive, finite sum"
                 )
             self._node_weights.append((w / total).astype(np.float32))
+        self._se2_cache: list[_CachedSE2Sample] = []
+        if se2_normalizer is not None:
+            for sample in self.samples:
+                se2_raw, rot_lab_to_wind = build_se2_features(
+                    sample,
+                    r_anchor_delta=se2_normalizer.r_anchor_delta,
+                    sdf_delta=se2_normalizer.sdf_delta,
+                )
+                coords, _, targets = normalizer.normalize_sample(sample)
+                self._se2_cache.append(
+                    _CachedSE2Sample(
+                        coords,
+                        se2_normalizer.normalize_features(se2_raw),
+                        targets,
+                        rot_lab_to_wind,
+                        np.concatenate(
+                            [sample.u, sample.p, sample.wss], axis=-1
+                        ).astype(np.float32),
+                    )
+                )
         self.normalizer = normalizer
         self.max_nodes = max_nodes
         self.fixed_fidelity = fixed_fidelity
@@ -99,7 +134,13 @@ class AirfoilMeshDataset(Dataset[AirfoilMeshItem]):
 
     def __getitem__(self, index: int) -> AirfoilMeshItem:
         sample = self.samples[index]
-        coords, features, targets = self.normalizer.normalize_sample(sample)
+        rot_lab_to_wind = targets_phys = None
+        if self._se2_cache:
+            coords, features, targets, rot_lab_to_wind, targets_phys = self._se2_cache[
+                index
+            ]
+        else:
+            coords, features, targets = self.normalizer.normalize_sample(sample)
         w_norm = self._node_weights[index]
         if self.max_nodes is not None and len(coords) > self.max_nodes:
             keep = np.random.choice(len(coords), self.max_nodes, replace=False)
@@ -108,6 +149,8 @@ class AirfoilMeshDataset(Dataset[AirfoilMeshItem]):
                 keep[0] = np.random.choice(np.flatnonzero(w_norm > 0))
             keep.sort()
             coords, features, targets = coords[keep], features[keep], targets[keep]
+            if targets_phys is not None:
+                targets_phys = targets_phys[keep]
             w_norm = w_norm[keep]
             w_norm = (w_norm / w_norm.sum(dtype=np.float64)).astype(np.float32)
 
@@ -115,7 +158,7 @@ class AirfoilMeshDataset(Dataset[AirfoilMeshItem]):
         fidelity = (
             sample.fidelity_raw if self.fixed_fidelity is None else self.fixed_fidelity
         )
-        return {
+        item: AirfoilMeshItem = {
             "coords": torch.from_numpy(coords),
             "features": features_tensor,
             "targets": torch.from_numpy(targets),
@@ -126,6 +169,10 @@ class AirfoilMeshDataset(Dataset[AirfoilMeshItem]):
             "fidelity_id": sample.fidelity_id,
             "n_nodes": len(coords),
         }
+        if rot_lab_to_wind is not None and targets_phys is not None:
+            item["rot_lab_to_wind"] = torch.from_numpy(rot_lab_to_wind)
+            item["targets_phys"] = torch.from_numpy(targets_phys)
+        return item
 
 
 def collate_airfoil_batch(
@@ -148,7 +195,7 @@ def collate_airfoil_batch(
         [len(item["coords"]) for item in batch], device=coords.device
     )
     node_mask = torch.arange(coords.shape[1], device=coords.device) < lengths[:, None]
-    return {
+    collated: AirfoilMeshBatch = {
         "coords": coords,
         "features": pad_sequence(
             [item["features"] for item in batch], batch_first=True
@@ -168,3 +215,14 @@ def collate_airfoil_batch(
         "fidelity_id": [item["fidelity_id"] for item in batch],
         "n_nodes": [item["n_nodes"] for item in batch],
     }
+    if any("rot_lab_to_wind" in item or "targets_phys" in item for item in batch):
+        rotations = []
+        physical_targets = []
+        for item in batch:
+            if "rot_lab_to_wind" not in item or "targets_phys" not in item:
+                raise ValueError("Cannot mix SE(2) and legacy samples in one batch")
+            rotations.append(item["rot_lab_to_wind"])
+            physical_targets.append(item["targets_phys"])
+        collated["rot_lab_to_wind"] = torch.stack(rotations)
+        collated["targets_phys"] = pad_sequence(physical_targets, batch_first=True)
+    return collated

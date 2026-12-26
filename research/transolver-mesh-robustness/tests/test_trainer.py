@@ -10,9 +10,11 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 import torch
+from data.dataset import AirfoilMeshDataset, collate_airfoil_batch
 from data.hdf5_io import AirfoilSample
 from data.normalization import AirfoilNormalizer
 from models.transolver import AirfoilTransolver, TransolverConfig
+from physics.se2_features import SE2_FEATURE_DIM, SE2FeatureNormalizer
 
 from train import TrainConfig, run_training, trainer
 
@@ -101,6 +103,7 @@ def test_stage4_cli_exposes_model_arguments() -> None:
         check=True,
     )
     assert "--use-area-quadrature" in result.stdout
+    assert "--use-se2-features" in result.stdout
     assert "--quadrature-eps" in result.stdout
     assert "--quadrature-sdf-beta" in result.stdout
     assert "--quadrature-sdf-delta" in result.stdout
@@ -246,6 +249,119 @@ def test_training_persists_sdf_quadrature_and_reloads_identically(
         assert TrainConfig(**saved_config) == config
 
 
+def _se2_sample(sample_id: str, nodes: int, offset: float) -> AirfoilSample:
+    sample = _sample(sample_id, nodes, offset)
+    wall = np.arange(3, dtype=np.int64)
+    coords = sample.coords.copy()
+    coords[wall] = np.array([[0.0, 0.0], [0.24, 0.16], [1.3, 0.03]]) + [offset, 0.0]
+    lines = np.column_stack((wall, np.roll(wall, -1)))
+    edges = coords[lines[:, 1]] - coords[lines[:, 0]]
+    lengths = np.linalg.norm(edges, axis=1)
+    return replace(
+        sample,
+        coords=coords,
+        u_in=np.tile([4.0 + offset, 1.0], (nodes, 1)),
+        sdf=np.where(np.arange(nodes)[:, None] < 3, 0.0, sample.sdf),
+        on_surface=(np.arange(nodes)[:, None] < 3).astype(np.float64),
+        aero_to_internal=wall,
+        aero_line_connectivity=lines,
+        aero_line_length=lengths,
+        aero_line_normals=np.column_stack((edges[:, 1], -edges[:, 0]))
+        / lengths[:, None],
+    )
+
+
+def test_se2_training_reloads_and_predicts_equivariantly(
+    tmp_path, config, model_config, monkeypatch
+):
+    train = [_se2_sample("train-a", 5, 0.0), _se2_sample("train-b", 7, 0.5)]
+    sample = _se2_sample("val", 6, 1.0)
+    val = [sample]
+    config = replace(
+        config, use_se2_features=True, use_area_quadrature=True, quadrature_sdf_beta=1.0
+    )
+    # Check the default model-config wiring without instantiating the production model.
+    with patch.object(
+        trainer,
+        "TransolverConfig",
+        side_effect=lambda **kwargs: replace(model_config, **kwargs),
+    ):
+        record = run_training(config, train, val, tmp_path)
+
+    assert record["status"] == "completed"
+    assert record["step"] == 4
+    assert record["reload_abs_diff"] < 1e-5
+    se2_path = tmp_path / "se2_normalizer.json"
+    assert Path(record["artifact_paths"]["se2_normalizer"]) == se2_path
+    se2_normalizer = SE2FeatureNormalizer.load_json(se2_path)
+    assert se2_normalizer.to_dict() == SE2FeatureNormalizer.fit(train).to_dict()
+
+    with patch.object(
+        SE2FeatureNormalizer,
+        "fit",
+        side_effect=AssertionError("unexpected fit on resume"),
+    ):
+        resumed = run_training(config, train, val, tmp_path, resume=True)
+    assert resumed["status"] == "completed"
+    assert resumed["reload_abs_diff"] < 1e-5
+
+    best = torch.load(
+        tmp_path / "best_checkpoint.pt", map_location="cpu", weights_only=True
+    )
+    cfg = TransolverConfig(**best["model_config"])
+    assert cfg.use_se2_features and cfg.use_area_quadrature
+    assert cfg.feature_dim == SE2_FEATURE_DIM
+    model = AirfoilTransolver(cfg).eval()
+    model.load_state_dict(best["model"])
+
+    legacy_normalizer = AirfoilNormalizer.load_json(tmp_path / "normalizer.json")
+    dataset = AirfoilMeshDataset(
+        train, legacy_normalizer, se2_normalizer=se2_normalizer
+    )
+    batch = collate_airfoil_batch([dataset[0], dataset[1]])
+    assert batch["rot_lab_to_wind"].shape == (2, 2, 2)
+    for i, case in enumerate(train):
+        expected_targets = np.concatenate([case.u, case.p, case.wss], axis=-1)
+        np.testing.assert_array_equal(
+            batch["targets_phys"][i, : len(case.coords)], expected_targets
+        )
+    assert (batch["targets_phys"][~batch["node_mask"]] == 0).all()
+
+    angle = np.deg2rad(37.0)
+    c, s = np.cos(angle), np.sin(angle)
+    rotation = np.array([[c, -s], [s, c]])
+    transformed = replace(
+        sample,
+        coords=sample.coords @ rotation.T + [10.5, -4.2],
+        u_in=sample.u_in @ rotation.T,
+        normals=sample.normals @ rotation.T,
+        u=sample.u @ rotation.T,
+        wss=sample.wss @ rotation.T,
+        aero_line_normals=sample.aero_line_normals @ rotation.T,
+    )
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
+    from stage5_evaluate_baseline import predict_physical_fields
+
+    predictions = [
+        predict_physical_fields(
+            model,
+            case,
+            se2_normalizer,
+            config.fixed_fidelity,
+            torch.device("cpu"),
+            False,
+            quadrature_sdf_beta=config.quadrature_sdf_beta,
+            quadrature_sdf_delta=config.quadrature_sdf_delta,
+        )
+        for case in (sample, transformed)
+    ]
+    pred, transformed_pred = predictions
+    expected = np.column_stack(
+        (pred[:, :2] @ rotation.T, pred[:, 2], pred[:, 3:] @ rotation.T)
+    )
+    assert np.linalg.norm(transformed_pred - expected) < 1e-4
+
+
 def test_training_artifacts_and_extended_resume(
     tmp_path, samples, config, model_config
 ):
@@ -333,12 +449,13 @@ def test_same_budget_resume_matches_uninterrupted_run(
         run_training(config, train, val, resume_dir, model_config)
     # Also model an interruption before latest was promoted to best.
     (resume_dir / "best_checkpoint.pt").unlink()
-    # Older Stage 4 checkpoints lack quadrature keys and the training coord_scale.
+    # Older Stage 4 checkpoints lack S1 and quadrature keys and the training coord_scale.
     latest_path = resume_dir / "latest_checkpoint.pt"
     legacy = torch.load(latest_path, map_location="cpu", weights_only=True)
     for key in ("config", "model_config"):
         legacy[key].pop("use_area_quadrature", None)
         legacy[key].pop("quadrature_eps", None)
+        legacy[key].pop("use_se2_features", None)
     legacy["config"].pop("coord_scale")
     legacy["config"].pop("quadrature_sdf_beta")
     legacy["config"].pop("quadrature_sdf_delta")

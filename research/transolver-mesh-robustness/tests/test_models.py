@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import torch
@@ -603,3 +604,123 @@ def test_area_quadrature_padding_invariance_and_checkpointed_gradients() -> None
                 f"use_fidelity_cond={use_fidelity_cond}, param={name}: "
                 f"grad diff {max_grad_diff} >= 1e-5"
             )
+
+
+def test_se2_mode_ignores_lab_coords_and_preserves_quadrature_and_padding() -> None:
+    torch.manual_seed(103)
+    cfg = replace(
+        _small_config(use_area_quadrature=True),
+        use_se2_features=True,
+        feature_dim=17,
+    )
+    model = AirfoilTransolver(cfg).eval()
+    assert not hasattr(model, "coord_embed")
+    assert not hasattr(model, "coord_encoder")
+    assert not hasattr(model, "pos_embed")
+
+    # Open the DiT gates so changes to slice pooling measurably affect predictions.
+    with torch.no_grad():
+        for module in model.modules():
+            if isinstance(module, torch.nn.Linear):
+                torch.nn.init.xavier_uniform_(module.weight)
+                if module.bias is not None:
+                    module.bias.fill_(0.1)
+
+    n_nodes, n_extra, split_idx = 16, 3, 5
+    coords = torch.randn(1, n_nodes, cfg.coord_dim)
+    features = torch.randn(1, n_nodes, cfg.feature_dim)
+    weights = torch.exp(torch.linspace(-6.0, -1.0, n_nodes)).unsqueeze(0)
+    mask = torch.ones(1, n_nodes, dtype=torch.bool)
+    fidelity = torch.tensor([[0.7]])
+    rotation = torch.tensor([[0.6, -0.8], [0.8, 0.6]])
+    garbage_coords = (
+        torch.randn_like(coords) @ rotation + torch.randn(2) * 1000
+    ).double()
+
+    expanded_coords = torch.randn(1, n_nodes + n_extra, cfg.coord_dim)
+    padded_features = torch.cat(
+        [features, torch.full((1, n_extra, cfg.feature_dim), -789.0)], dim=1
+    )
+    padded_weights = torch.cat([weights, torch.full((1, n_extra), 1e9)], dim=1)
+    padded_mask = torch.arange(n_nodes + n_extra).unsqueeze(0) < n_nodes
+
+    split_feature = features[:, split_idx : split_idx + 1]
+    split_weight = weights[:, split_idx : split_idx + 1]
+    split_features = torch.cat([features, split_feature.repeat(1, n_extra, 1)], dim=1)
+    unsplit_weights = torch.cat([weights, split_weight.repeat(1, n_extra)], dim=1)
+    split_weights = unsplit_weights.clone()
+    split_weights[:, split_idx] /= n_extra + 1
+    split_weights[:, n_nodes:] /= n_extra + 1
+    split_mask = torch.ones_like(padded_mask)
+
+    def predict(
+        coords_in: Tensor, features_in: Tensor, mask_in: Tensor, weights_in: Tensor
+    ) -> Tensor:
+        return model(coords_in, features_in, mask_in, fidelity, node_weights=weights_in)
+
+    with torch.no_grad():
+        out = predict(coords, features, mask, weights)
+        assert torch.isfinite(out).all()
+        assert torch.equal(out, predict(garbage_coords, features, mask, weights))
+        _assert_raises_value_error(
+            lambda: predict(coords, features[..., :-1], mask, weights),
+            "Expected features shape (B, N, 17)",
+        )
+        out_padded = predict(
+            expanded_coords, padded_features, padded_mask, padded_weights
+        )
+        out_split = predict(expanded_coords, split_features, split_mask, split_weights)
+        out_wrong_weights = predict(
+            expanded_coords, split_features, split_mask, unsplit_weights
+        )
+
+    torch.testing.assert_close(out_padded[:, :n_nodes], out, atol=1e-5, rtol=0)
+    assert torch.count_nonzero(out_padded[:, n_nodes:]).item() == 0
+    torch.testing.assert_close(out_split[:, :n_nodes], out, atol=1e-5, rtol=0)
+    torch.testing.assert_close(
+        out_split[:, n_nodes:],
+        out[:, split_idx : split_idx + 1].expand(-1, n_extra, -1),
+        atol=1e-5,
+        rtol=0,
+    )
+    assert (out_wrong_weights[:, :n_nodes] - out).abs().max().item() > 1e-4
+
+    model.train()
+    checkpointed = AirfoilTransolver(replace(cfg, gradient_checkpointing=True)).train()
+    checkpointed.load_state_dict(model.state_dict())
+    features_plain = padded_features.clone().requires_grad_()
+    features_ckpt = padded_features.clone().requires_grad_()
+    out_plain = predict(expanded_coords, features_plain, padded_mask, padded_weights)
+    out_ckpt = checkpointed(
+        expanded_coords,
+        features_ckpt,
+        padded_mask,
+        fidelity,
+        node_weights=padded_weights,
+    )
+    assert (out_plain - out_ckpt).abs().max().item() < 1e-5
+    out_plain[padded_mask].square().mean().backward()
+    out_ckpt[padded_mask].square().mean().backward()
+
+    tensors = [("input features", features_plain, features_ckpt)]
+    tensors.extend(
+        (name, plain, ckpt)
+        for (name, plain), (_, ckpt) in zip(
+            model.named_parameters(), checkpointed.named_parameters(), strict=True
+        )
+    )
+    for name, plain, ckpt in tensors:
+        assert plain.grad is not None and ckpt.grad is not None, name
+        assert torch.isfinite(plain.grad).all() and torch.isfinite(ckpt.grad).all(), (
+            name
+        )
+        assert (plain.grad - ckpt.grad).abs().max().item() < 1e-5, name
+
+
+def test_se2_mode_parameter_count_against_h3() -> None:
+    h3_config = TransolverConfig(use_area_quadrature=True, gradient_checkpointing=True)
+    s1_config = replace(h3_config, use_se2_features=True, feature_dim=17)
+    h3_count = count_parameters(AirfoilTransolver(h3_config))
+    s1_count = count_parameters(AirfoilTransolver(s1_config))
+    print(f"Trainable parameters: S1={s1_count:,}; H3={h3_count:,}")
+    assert (s1_count, h3_count) == (9_286_069, 9_298_869)

@@ -26,6 +26,7 @@ from data.dataset import (
 from data.hdf5_io import AirfoilSample
 from data.normalization import AirfoilNormalizer
 from models.transolver import AirfoilTransolver, TransolverConfig, count_parameters
+from physics.se2_features import SE2_FEATURE_DIM, SE2FeatureNormalizer
 from torch.optim import AdamW
 from torch.optim.lr_scheduler import OneCycleLR
 from torch.utils.data import DataLoader
@@ -65,6 +66,7 @@ class TrainConfig:
     coord_scale: float = 1000.0
     quadrature_sdf_beta: float = 0.0
     quadrature_sdf_delta: float = 1e-4
+    use_se2_features: bool = False
 
     def __post_init__(self) -> None:
         if (
@@ -128,6 +130,7 @@ def _batch_loss(
     normalizer: AirfoilNormalizer,
     device: torch.device,
     use_bf16: bool,
+    se2_normalizer: SE2FeatureNormalizer | None = None,
 ) -> tuple[torch.Tensor, dict[str, float]]:
     coords, features, mask, fidelity = (
         batch["coords"].to(device),
@@ -144,17 +147,25 @@ def _batch_loss(
         prediction: torch.Tensor = model(
             coords, features, mask, fidelity, **model_kwargs
         )
-    # The loss denormalizes in FP32 outside autocast (as in the Stage 2 benchmark).
-    loss, parts = loss_fn.forward(
-        prediction,
-        batch["targets"].to(device),
-        batch["on_surface"].to(device),
-        mask,
-        normalizer,
-    )
-    values = torch.stack(
-        (loss.detach(), parts["volume_loss"], parts["surface_loss"])
-    ).tolist()
+    on_surface = batch["on_surface"].to(device)
+    # Denormalize in FP32 outside autocast (as in the Stage 2 benchmark).
+    if se2_normalizer is not None:
+        if "rot_lab_to_wind" not in batch or "targets_phys" not in batch:
+            raise ValueError("SE(2) loss requires rotations and physical targets")
+        pred_phys = se2_normalizer.denormalize_and_rotate_targets_to_lab(
+            prediction.float(), batch["rot_lab_to_wind"].to(device)
+        )
+        loss, physical_parts = loss_fn.forward_physical(
+            pred_phys, batch["targets_phys"].to(device), on_surface, mask
+        )
+        values = [physical_parts[key] for key in _LOSS_KEYS]
+    else:
+        loss, parts = loss_fn.forward(
+            prediction, batch["targets"].to(device), on_surface, mask, normalizer
+        )
+        values = torch.stack(
+            (loss.detach(), parts["volume_loss"], parts["surface_loss"])
+        ).tolist()
     for name, value in zip(_LOSS_KEYS, values, strict=True):
         if not math.isfinite(value):
             raise _NonFiniteError(f"{name} is nonfinite for {batch['sample_id']}")
@@ -169,6 +180,7 @@ def evaluate_val_loss(
     normalizer: AirfoilNormalizer,
     device: torch.device | str,
     use_bf16: bool,
+    se2_normalizer: SE2FeatureNormalizer | None = None,
 ) -> dict[str, float]:
     """Evaluate full meshes one case at a time and average the case losses."""
     if val_loader.batch_size != 1:
@@ -182,7 +194,7 @@ def evaluate_val_loss(
     try:
         for batch in val_loader:
             _, metrics = _batch_loss(
-                model, batch, loss_fn, normalizer, device, use_bf16
+                model, batch, loss_fn, normalizer, device, use_bf16, se2_normalizer
             )
             for key, value in metrics.items():
                 sums[key] += value
@@ -223,10 +235,11 @@ def _train_step(
     device: torch.device,
     config: TrainConfig,
     optimizer: AdamW,
+    se2_normalizer: SE2FeatureNormalizer | None = None,
 ) -> dict[str, float]:
     optimizer.zero_grad(set_to_none=True)
     loss, metrics = _batch_loss(
-        model, batch, loss_fn, normalizer, device, config.use_bf16
+        model, batch, loss_fn, normalizer, device, config.use_bf16, se2_normalizer
     )
     loss.backward()
     norm = float(
@@ -359,13 +372,18 @@ def run_training(
             ("run_record", "run_record.json"),
         )
     }
+    if config.use_se2_features:
+        paths["se2_normalizer"] = out_dir / "se2_normalizer.json"
     step = best_step = 0
     best_val_loss = math.inf
     previous_elapsed = previous_peak = 0.0
     saved = None
     saved_model_config = None
     if resume:
-        for key in ("normalizer", "latest_checkpoint"):
+        required = ["normalizer", "latest_checkpoint"]
+        if config.use_se2_features:
+            required.append("se2_normalizer")
+        for key in required:
             if not paths[key].is_file():
                 raise FileNotFoundError(f"Cannot resume without {paths[key]}")
         saved = torch.load(
@@ -374,6 +392,7 @@ def run_training(
         mutable = {"total_steps", "eval_every", "log_every"}
         saved_config = {
             "use_area_quadrature": TrainConfig.use_area_quadrature,
+            "use_se2_features": TrainConfig.use_se2_features,
             "quadrature_eps": TrainConfig.quadrature_eps,
             "coord_scale": TrainConfig.coord_scale,
             "quadrature_sdf_beta": TrainConfig.quadrature_sdf_beta,
@@ -403,7 +422,6 @@ def run_training(
             saved["elapsed_seconds"],
             saved["peak_vram_gib"],
         )
-        normalizer = AirfoilNormalizer.load_json(paths["normalizer"])
         saved_model_config = TransolverConfig(**saved["model_config"])
         if model_config is None:
             model_config = saved_model_config
@@ -412,26 +430,42 @@ def run_training(
             raise FileExistsError(
                 f"Run artifacts already exist in {out_dir}; use --resume or a new output directory"
             )
-        normalizer = AirfoilNormalizer.fit(train_samples)
-        normalizer.save_json(paths["normalizer"])
 
     if model_config is None:
         model_config = (
             TransolverConfig(
                 coord_scale=config.coord_scale,
-                use_area_quadrature=config.use_area_quadrature,
+                use_area_quadrature=True,
                 quadrature_eps=config.quadrature_eps,
             )
             if config.use_area_quadrature
             else TransolverConfig(coord_scale=config.coord_scale)
         )
+        if config.use_se2_features:
+            model_config = replace(
+                model_config, use_se2_features=True, feature_dim=SE2_FEATURE_DIM
+            )
     model_config = replace(
         model_config, gradient_checkpointing=config.gradient_checkpointing
     )
+    if config.use_se2_features != model_config.use_se2_features:
+        raise ValueError("Training and model configs must agree on use_se2_features")
     if config.quadrature_sdf_beta > 0.0 and not model_config.use_area_quadrature:
         raise ValueError("Positive quadrature_sdf_beta requires model area quadrature")
     if saved_model_config is not None and saved_model_config != model_config:
         raise ValueError("Resume model config differs from the checkpoint")
+    se2_normalizer = None
+    if resume:
+        normalizer = AirfoilNormalizer.load_json(paths["normalizer"])
+        if config.use_se2_features:
+            se2_normalizer = SE2FeatureNormalizer.load_json(paths["se2_normalizer"])
+    else:
+        normalizer = AirfoilNormalizer.fit(train_samples)
+        normalizer.save_json(paths["normalizer"])
+        if config.use_se2_features:
+            se2_normalizer = SE2FeatureNormalizer.fit(train_samples)
+            se2_normalizer.save_json(paths["se2_normalizer"])
+
     provenance = git_provenance()
     device = torch.device(config.device)
     if device.type == "cuda" and not torch.cuda.is_available():
@@ -452,28 +486,33 @@ def run_training(
         return max(previous_peak, peak)
 
     seed_everything(config.seed)
-    train_set = AirfoilMeshDataset(
-        train_samples,
-        normalizer,
-        max_nodes=None,
-        fixed_fidelity=config.fixed_fidelity,
-        quadrature_sdf_beta=config.quadrature_sdf_beta,
-        quadrature_sdf_delta=config.quadrature_sdf_delta,
-    )
-    val_loader = DataLoader(
-        AirfoilMeshDataset(
-            val_samples,
+
+    def make_dataset(
+        samples: Sequence[AirfoilSample], se2: SE2FeatureNormalizer | None
+    ) -> AirfoilMeshDataset:
+        return AirfoilMeshDataset(
+            samples,
             normalizer,
             max_nodes=None,
             fixed_fidelity=config.fixed_fidelity,
             quadrature_sdf_beta=config.quadrature_sdf_beta,
             quadrature_sdf_delta=config.quadrature_sdf_delta,
-        ),
-        batch_size=1,
-        shuffle=False,
-        collate_fn=collate_airfoil_batch,
-        generator=torch.Generator().manual_seed(config.seed),
-    )
+            se2_normalizer=se2,
+        )
+
+    def make_val_loader(
+        se2: SE2FeatureNormalizer | None,
+    ) -> DataLoader[AirfoilMeshItem]:
+        return DataLoader(
+            make_dataset(val_samples, se2),
+            batch_size=1,
+            shuffle=False,
+            collate_fn=collate_airfoil_batch,
+            generator=torch.Generator().manual_seed(config.seed),
+        )
+
+    train_set = make_dataset(train_samples, se2_normalizer)
+    val_loader = make_val_loader(se2_normalizer)
     model = AirfoilTransolver(model_config).to(device)
     loss_fn = AirfoilRelL2Loss()
     optimizer = AdamW(
@@ -541,7 +580,14 @@ def run_training(
                 phase = "train"
                 lr = float(scheduler.get_last_lr()[0])
                 metrics = _train_step(
-                    model, next(batches), loss_fn, normalizer, device, config, optimizer
+                    model,
+                    next(batches),
+                    loss_fn,
+                    normalizer,
+                    device,
+                    config,
+                    optimizer,
+                    se2_normalizer,
                 )
                 scheduler.step()
                 step = current_step
@@ -558,7 +604,13 @@ def run_training(
 
                 phase = "validation"
                 val = evaluate_val_loss(
-                    model, val_loader, loss_fn, normalizer, device, config.use_bf16
+                    model,
+                    val_loader,
+                    loss_fn,
+                    normalizer,
+                    device,
+                    config.use_bf16,
+                    se2_normalizer,
                 )
                 is_best = val["val_total_loss"] < best_val_loss
                 if is_best:
@@ -596,12 +648,23 @@ def run_training(
         best = torch.load(
             paths["best_checkpoint"], map_location="cpu", weights_only=True
         )
-        reloaded = AirfoilTransolver(model_config)
+        reloaded = AirfoilTransolver(TransolverConfig(**best["model_config"]))
         reloaded.load_state_dict(best["model"])
         del best
         reloaded.to(device)
+        if se2_normalizer is not None:
+            se2_normalizer = SE2FeatureNormalizer.load_json(paths["se2_normalizer"])
+            # Rebuild cached validation features using the serialized statistics.
+            del val_loader
+            val_loader = make_val_loader(se2_normalizer)
         val = evaluate_val_loss(
-            reloaded, val_loader, loss_fn, normalizer, device, config.use_bf16
+            reloaded,
+            val_loader,
+            loss_fn,
+            normalizer,
+            device,
+            config.use_bf16,
+            se2_normalizer,
         )
         diff = abs(val["val_total_loss"] - best_val_loss)
         record.update(
