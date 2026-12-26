@@ -4,6 +4,8 @@ Evaluates a frozen level-07 Transolver checkpoint across all three mesh levels
 (``00``, ``07``, ``09``) for every physical case in the selected split partition
 (``val`` or ``test``) while holding conditioning fixed at ``fidelity_raw = 0.7``
 and reusing the training-split level-07 normalizer without refitting.
+S2 checkpoints are val-only and must match the frozen Stage 3 hashes and exact
+16-case validation list before any case data is accessed.
 
 Separates:
     - Metric A: native-mesh accuracy vs each mesh's own CFD reference
@@ -61,14 +63,31 @@ from models.transolver import (
     TransolverConfig,
     count_parameters,
 )
+from physics.dimensionless import (
+    RE_METADATA_ABS_TOL,
+    RE_PHYSICAL_REL_TOL,
+    U_INF_METADATA_ABS_TOL,
+    S2DimensionlessNormalizer,
+    build_dimensionless_features,
+    dimensionless_wind_to_lab,
+    reynolds_physical_diagnostics,
+    reynolds_physics_provenance,
+    validate_sample_reynolds,
+)
 from physics.quadrature import nodal_area_weights
 from physics.se2_features import SE2FeatureNormalizer, build_se2_features
-from train.trainer import git_provenance
+from train.trainer import git_provenance, python_source_sha256_map
 
 _GIB = 1024**3
 _DEFAULT_RUN_DIR = ROOT / "artifacts" / "stage4_baseline" / "baseline_lvl07_seed43"
 _DEFAULT_MANIFEST = ROOT / "configs" / "stage3_split_manifest.json"
 _DEFAULT_PROTOCOL = ROOT / "configs" / "stage3_eval_protocol.json"
+_S2_FROZEN_MANIFEST_SHA256 = (
+    "413a77aa88acc7434650ada52188b4db433c89bfc75b3360e55f654b9872c995"
+)
+_S2_FROZEN_PROTOCOL_SHA256 = (
+    "f34080eeab260e4225a0f766842d6664266173068b33f481b116b9f1fa23866f"
+)
 
 _STRUCTURAL_METRIC_A_KEYS = frozenset(
     {
@@ -171,6 +190,107 @@ def _write_csv_atomic(rows: Sequence[Mapping[str, Any]], path: Path) -> None:
         pending.unlink(missing_ok=True)
 
 
+def _validate_s2_record_checkpoint(
+    run_dir: Path,
+    run_record: Mapping[str, Any],
+    checkpoint: Mapping[str, Any],
+) -> Mapping[str, Any]:
+    record_config = run_record.get("config", {})
+    checkpoint_config = checkpoint.get("config", {})
+    record_meta = run_record.get("manifest_meta")
+    if (
+        run_record.get("run_id") != run_dir.name
+        or run_record.get("status") != "completed"
+        or not isinstance(record_config, Mapping)
+        or not isinstance(checkpoint_config, Mapping)
+        or record_config != checkpoint_config
+        or run_record.get("model_config") != checkpoint.get("model_config")
+        or run_record.get("best_step") != checkpoint.get("step")
+        or record_meta != checkpoint.get("manifest_meta")
+        or not isinstance(record_meta, Mapping)
+        or not record_config.get("use_dimensionless_physics")
+        or not record_config.get("use_se2_features")
+        or record_config.get("run_id") != run_dir.name
+        or record_meta.get("reynolds_physics") != reynolds_physics_provenance()
+        or record_meta.get("python_source_sha256") != python_source_sha256_map(ROOT)
+        or not isinstance(run_record.get("s2_normalizer_sha256"), str)
+        or run_record.get("s2_normalizer_sha256")
+        != checkpoint.get("s2_normalizer_sha256")
+    ):
+        raise ValueError("S2 run record and checkpoint provenance do not match")
+    return record_meta
+
+
+def _load_s2_normalizer_verified(
+    normalizer_path: Path,
+    run_record: Mapping[str, Any],
+    checkpoint: Mapping[str, Any],
+) -> tuple[S2DimensionlessNormalizer, str]:
+    return S2DimensionlessNormalizer.load_verified_json(
+        normalizer_path,
+        [
+            run_record.get("s2_normalizer_sha256"),
+            checkpoint.get("s2_normalizer_sha256"),
+        ],
+    )
+
+
+def _validate_s2_val_scope(
+    manifest: Mapping[str, Any],
+    protocol: Mapping[str, Any],
+    manifest_sha: str,
+    protocol_sha: str,
+    manifest_meta: Mapping[str, Any],
+    checkpoint: Mapping[str, Any],
+) -> list[dict[str, Any]]:
+    if (
+        manifest_sha != _S2_FROZEN_MANIFEST_SHA256
+        or protocol_sha != _S2_FROZEN_PROTOCOL_SHA256
+        or manifest_meta.get("split_manifest_sha256") != manifest_sha
+        or manifest_meta.get("eval_protocol_sha256") != protocol_sha
+        or manifest_meta.get("val_cases") != 16
+        or protocol.get("splits", {}).get("val_cases") != 16
+    ):
+        raise ValueError("S2 evaluator manifest/protocol provenance is not frozen")
+    val_cases = list(manifest["partitions"]["val"])
+    val_ids = [str(case["sample_id"]) for case in val_cases]
+    checkpoint_val_ids = checkpoint.get("sample_ids", {}).get("val")
+    if len(val_ids) != 16 or len(set(val_ids)) != 16 or checkpoint_val_ids != val_ids:
+        raise ValueError("S2 evaluation requires the exact recorded val 16 cases")
+    return val_cases
+
+
+def _validate_s2_file_receipts(
+    manifest: Mapping[str, Any],
+    val_cases: Sequence[Mapping[str, Any]],
+    levels: Sequence[str],
+) -> None:
+    entries = manifest.get("files")
+    if not isinstance(entries, list):
+        raise TypeError("S2 validation requires frozen HDF5 checksum receipts")
+    file_index = {
+        str(entry.get("relative_path")): entry
+        for entry in entries
+        if isinstance(entry, Mapping)
+    }
+    for case in val_cases:
+        sample_id = str(case["sample_id"])
+        for level in levels:
+            relative = f"datasets/multi-fidelity-airfoil/{sample_id}/{level}.h5"
+            receipt = file_index.get(relative)
+            if (
+                not isinstance(receipt, Mapping)
+                or not isinstance(receipt.get("sha256"), str)
+                or len(receipt["sha256"]) != 64
+                or any(c not in "0123456789abcdef" for c in receipt["sha256"])
+                or type(receipt.get("bytes")) is not int
+                or receipt["bytes"] <= 0
+            ):
+                raise ValueError(
+                    f"S2 validation requires a valid receipt for {relative}"
+                )
+
+
 def _load_verified_sample(
     dataset_root: Path,
     file_index: Mapping[str, Mapping[str, Any]],
@@ -207,7 +327,7 @@ def _load_verified_sample(
 def predict_physical_fields(
     model: AirfoilTransolver,
     sample: AirfoilSample,
-    normalizer: AirfoilNormalizer | SE2FeatureNormalizer,
+    normalizer: AirfoilNormalizer | SE2FeatureNormalizer | S2DimensionlessNormalizer,
     fixed_fidelity: float,
     device: torch.device,
     autocast_bf16: bool,
@@ -216,7 +336,16 @@ def predict_physical_fields(
     quadrature_sdf_delta: float = 1e-4,
 ) -> NDArray[np.float64]:
     """Run full-mesh inference with frozen conditioning and return physical fields ``(N, 5)``."""
-    if isinstance(normalizer, SE2FeatureNormalizer):
+    if isinstance(normalizer, S2DimensionlessNormalizer):
+        s2_raw = build_dimensionless_features(
+            sample,
+            r_anchor_delta=normalizer.r_anchor_delta,
+            sdf_delta=normalizer.sdf_delta,
+        )
+        coords = sample.coords.astype(np.float32)
+        features = normalizer.normalize_features(s2_raw)
+        rot = None
+    elif isinstance(normalizer, SE2FeatureNormalizer):
         se2_raw, rot = build_se2_features(
             sample,
             r_anchor_delta=normalizer.r_anchor_delta,
@@ -257,7 +386,12 @@ def predict_physical_fields(
             coords_t, features_t, mask_t, fidelity_t, **model_kwargs
         )
 
-    if isinstance(normalizer, SE2FeatureNormalizer):
+    if isinstance(normalizer, S2DimensionlessNormalizer):
+        pred_dimensionless = normalizer.denormalize_targets_np(
+            pred_norm_t[0].detach().to(dtype=torch.float32, device="cpu").numpy()
+        )
+        pred_phys = dimensionless_wind_to_lab(sample, pred_dimensionless)
+    elif isinstance(normalizer, SE2FeatureNormalizer):
         assert rot is not None
         rot_tensor = torch.from_numpy(rot).to(device)
         pred_phys = (
@@ -654,7 +788,7 @@ def _plot_representative_fields_and_surface(
     file_index: Mapping[str, Mapping[str, Any]],
     verify_checksums: bool,
     model: AirfoilTransolver,
-    normalizer: AirfoilNormalizer | SE2FeatureNormalizer,
+    normalizer: AirfoilNormalizer | SE2FeatureNormalizer | S2DimensionlessNormalizer,
     fixed_fidelity: float,
     device: torch.device,
     autocast_bf16: bool,
@@ -1024,6 +1158,46 @@ def run_stage5_evaluation(
     started = perf_counter()
     timestamp_utc = datetime.now(UTC).isoformat()
 
+    run_dir = run_dir.resolve()
+    checkpoint_path = run_dir / "best_checkpoint.pt"
+    run_record_path = run_dir / "run_record.json"
+    for req_path in (checkpoint_path, run_record_path):
+        if not req_path.is_file():
+            raise FileNotFoundError(f"Missing required Stage 4 artifact: {req_path}")
+    run_record = json.loads(run_record_path.read_text(encoding="utf-8"))
+    checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
+    run_id = str(run_record.get("run_id") or run_dir.name)
+    record_config = run_record.get("config", {})
+    checkpoint_config = checkpoint.get("config", {})
+    s2_flag = (
+        isinstance(record_config, Mapping)
+        and bool(record_config.get("use_dimensionless_physics"))
+    ) or (
+        isinstance(checkpoint_config, Mapping)
+        and bool(checkpoint_config.get("use_dimensionless_physics"))
+    )
+    s2_manifest_meta = None
+    if s2_flag:
+        s2_manifest_meta = _validate_s2_record_checkpoint(
+            run_dir, run_record, checkpoint
+        )
+        if partition != "val":
+            raise ValueError(
+                "S2 checkpoints are val-only; test evaluation is prohibited"
+            )
+        if not verify_checksums:
+            raise ValueError("S2 validation requires checksum verification")
+        requested_device = torch.device(device)
+        if requested_device.type == "cuda":
+            if not torch.cuda.is_available():
+                raise RuntimeError(
+                    "S2 validation requested CUDA but CUDA is unavailable"
+                )
+            if not use_bf16 or not torch.cuda.is_bf16_supported(
+                including_emulation=False
+            ):
+                raise RuntimeError("S2 validation requires native CUDA bf16")
+
     manifest, manifest_sha = _read_json_with_sha256(manifest_path)
     protocol, protocol_sha = _read_json_with_sha256(protocol_path)
 
@@ -1055,41 +1229,58 @@ def run_stage5_evaluation(
         x_bounds=x_bounds, y_bounds=y_bounds, nx=nx, ny=ny
     )
 
-    run_dir = run_dir.resolve()
-    checkpoint_path = run_dir / "best_checkpoint.pt"
-
-    run_record_path = run_dir / "run_record.json"
-    for req_path in (checkpoint_path, run_record_path):
-        if not req_path.is_file():
-            raise FileNotFoundError(f"Missing required Stage 4 artifact: {req_path}")
-
-    run_record = json.loads(run_record_path.read_text(encoding="utf-8"))
-    run_id = str(run_record.get("run_id") or run_dir.name)
     resolved_out_dir = (
         out_dir.resolve()
         if out_dir is not None
         else (ROOT / "artifacts" / "stage5_eval" / run_id / partition).resolve()
     )
+    if s2_flag and resolved_out_dir.exists():
+        raise FileExistsError(
+            f"Refusing to overwrite S2 evaluation outputs: {resolved_out_dir}"
+        )
 
-    # Load frozen best checkpoint strictly on CPU first, then move to target device.
-    checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
     training_config = {**run_record.get("config", {}), **checkpoint.get("config", {})}
     quadrature_sdf_beta = float(training_config.get("quadrature_sdf_beta", 0.0))
     quadrature_sdf_delta = float(training_config.get("quadrature_sdf_delta", 1e-4))
+    use_dimensionless_physics = bool(
+        training_config.get("use_dimensionless_physics", False)
+    )
     # Stage 4 checkpoints without quadrature keys use the unweighted config defaults.
     model_config = TransolverConfig(**checkpoint["model_config"])
     use_se2_features = bool(model_config.use_se2_features)
-    normalizer_path = run_dir / (
-        "se2_normalizer.json" if use_se2_features else "normalizer.json"
+    if use_dimensionless_physics and not use_se2_features:
+        raise ValueError("S2 checkpoint must also use the frozen SE(2) features")
+    normalizer_filename = (
+        "s2_normalizer.json"
+        if use_dimensionless_physics
+        else "se2_normalizer.json"
+        if use_se2_features
+        else "normalizer.json"
     )
+    normalizer_path = run_dir / normalizer_filename
     if not normalizer_path.is_file():
         raise FileNotFoundError(f"Missing required Stage 4 artifact: {normalizer_path}")
+    if s2_flag:
+        if s2_manifest_meta is None:
+            raise ValueError("S2 evaluation requires run-record provenance")
+        partition_cases = _validate_s2_val_scope(
+            manifest,
+            protocol,
+            manifest_sha,
+            protocol_sha,
+            s2_manifest_meta,
+            checkpoint,
+        )
+        _validate_s2_file_receipts(manifest, partition_cases, levels)
     # Load frozen train-level-07 statistics without refitting.
-    normalizer = (
-        SE2FeatureNormalizer.load_json(normalizer_path)
-        if use_se2_features
-        else AirfoilNormalizer.load_json(normalizer_path)
-    )
+    if use_dimensionless_physics:
+        normalizer, normalizer_sha256 = _load_s2_normalizer_verified(
+            normalizer_path, run_record, checkpoint
+        )
+    elif use_se2_features:
+        normalizer = SE2FeatureNormalizer.load_json(normalizer_path)
+    else:
+        normalizer = AirfoilNormalizer.load_json(normalizer_path)
     resolved_out_dir.mkdir(parents=True, exist_ok=True)
     model = AirfoilTransolver(model_config)
     model.load_state_dict(checkpoint["model"])
@@ -1117,7 +1308,8 @@ def run_stage5_evaluation(
     autocast_bf16 = bool(use_bf16 and on_cuda)
     model.to(torch_device)
 
-    partition_cases: list[dict[str, Any]] = list(manifest["partitions"][partition])
+    if not s2_flag:
+        partition_cases = list(manifest["partitions"][partition])
     if not partition_cases:
         raise ValueError(f"Partition {partition!r} contains zero physical cases.")
     expected_count = protocol.get("splits", {}).get(f"{partition}_cases")
@@ -1147,6 +1339,7 @@ def run_stage5_evaluation(
 
     metric_a_csv_rows: list[dict[str, Any]] = []
     metric_bc_csv_rows: list[dict[str, Any]] = []
+    re_metadata_validation: list[dict[str, Any]] = []
 
     print(
         f"Stage 5 eval: run_id={run_id}, partition={partition} ({len(partition_cases)} cases), "
@@ -1176,6 +1369,25 @@ def run_stage5_evaluation(
             smp = _load_verified_sample(
                 dataset_root, file_index, sid, lvl, verify_checksums
             )
+            if use_dimensionless_physics:
+                metadata_re, speed = validate_sample_reynolds(
+                    smp,
+                    expected_reynolds=float(case_meta["reynolds"]),
+                    expected_u_inf=float(case_meta["u_inf"]),
+                )
+                physical = reynolds_physical_diagnostics(metadata_re, speed)
+                re_metadata_validation.append(
+                    {
+                        "partition": partition,
+                        "sample_id": sid,
+                        "level": lvl,
+                        "manifest_reynolds": float(case_meta["reynolds"]),
+                        "metadata_reynolds": metadata_re,
+                        **physical,
+                        "u_inf_from_u_in": speed,
+                        "manifest_u_inf": float(case_meta["u_inf"]),
+                    }
+                )
             samples[lvl] = smp
             preds[lvl] = predict_physical_fields(
                 model,
@@ -1376,6 +1588,22 @@ def run_stage5_evaluation(
             "checkpoint_path": str(checkpoint_path),
             "normalizer_path": str(normalizer_path),
             **({"use_se2_features": True} if use_se2_features else {}),
+            **(
+                {
+                    "use_dimensionless_physics": True,
+                    "s2_normalizer_sha256": normalizer_sha256,
+                    "reynolds_physics": reynolds_physics_provenance(),
+                    "re_metadata_validation": {
+                        "sample_levels": re_metadata_validation,
+                        "re_absolute_tolerance": RE_METADATA_ABS_TOL,
+                        "u_inf_absolute_tolerance": U_INF_METADATA_ABS_TOL,
+                        "re_physical_relative_tolerance": RE_PHYSICAL_REL_TOL,
+                        "physical_model": reynolds_physics_provenance(),
+                    },
+                }
+                if use_dimensionless_physics
+                else {}
+            ),
             "run_record_path": str(run_record_path),
             "checkpoint_step": int(checkpoint.get("step", 0)),
             "checkpoint_best_step": int(checkpoint.get("best_step", 0)),

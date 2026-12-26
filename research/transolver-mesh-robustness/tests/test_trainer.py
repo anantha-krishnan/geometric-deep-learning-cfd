@@ -1,5 +1,6 @@
 """Exercise the full trainer lifecycle on small variable-size CPU meshes."""
 
+import hashlib
 import json
 import subprocess
 import sys
@@ -14,9 +15,30 @@ from data.dataset import AirfoilMeshDataset, collate_airfoil_batch
 from data.hdf5_io import AirfoilSample
 from data.normalization import AirfoilNormalizer
 from models.transolver import AirfoilTransolver, TransolverConfig
-from physics.se2_features import SE2_FEATURE_DIM, SE2FeatureNormalizer
+from physics.dimensionless import (
+    RE_PHYSICAL_REL_TOL,
+    REFERENCE_KINEMATIC_VISCOSITY_M2_S,
+    S2_CONTINUOUS_CHANNEL_INDICES,
+    S2_FEATURE_NAMES,
+    S2_SCHEMA_VERSION,
+    S2DimensionlessNormalizer,
+    build_dimensionless_features,
+    dimensionless_wind_targets,
+    dimensionless_wind_to_lab,
+    physical_reynolds_from_speed,
+    rotate_dimensionless_targets_to_lab,
+    validate_sample_reynolds,
+)
+from physics.quadrature import nodal_area_weights, sdf_compensated_area_weights
+from physics.se2_features import (
+    SE2_FEATURE_DIM,
+    SE2_FEATURE_NAMES,
+    SE2FeatureNormalizer,
+    build_se2_features,
+)
 
-from train import TrainConfig, run_training, trainer
+from physics import dimensionless
+from train import AirfoilRelL2Loss, TrainConfig, run_training, trainer
 
 
 @pytest.fixture(autouse=True)
@@ -257,6 +279,8 @@ def _se2_sample(sample_id: str, nodes: int, offset: float) -> AirfoilSample:
     lines = np.column_stack((wall, np.roll(wall, -1)))
     edges = coords[lines[:, 1]] - coords[lines[:, 0]]
     lengths = np.linalg.norm(edges, axis=1)
+    u_inf = float(np.linalg.norm([4.0 + offset, 1.0]))
+    reynolds = u_inf / REFERENCE_KINEMATIC_VISCOSITY_M2_S
     return replace(
         sample,
         coords=coords,
@@ -268,6 +292,13 @@ def _se2_sample(sample_id: str, nodes: int, offset: float) -> AirfoilSample:
         aero_line_length=lengths,
         aero_line_normals=np.column_stack((edges[:, 1], -edges[:, 0]))
         / lengths[:, None],
+        metadata_json={
+            "simulation_params": {
+                "Uinf": u_inf,
+                "reynolds": reynolds,
+                "nu": REFERENCE_KINEMATIC_VISCOSITY_M2_S,
+            }
+        },
     )
 
 
@@ -296,6 +327,10 @@ def test_se2_training_reloads_and_predicts_equivariantly(
     se2_normalizer = SE2FeatureNormalizer.load_json(se2_path)
     assert se2_normalizer.to_dict() == SE2FeatureNormalizer.fit(train).to_dict()
 
+    latest_path = tmp_path / "latest_checkpoint.pt"
+    legacy_s1 = torch.load(latest_path, map_location="cpu", weights_only=True)
+    legacy_s1["config"].pop("use_dimensionless_physics")
+    torch.save(legacy_s1, latest_path)
     with patch.object(
         SE2FeatureNormalizer,
         "fit",
@@ -360,6 +395,422 @@ def test_se2_training_reloads_and_predicts_equivariantly(
         (pred[:, :2] @ rotation.T, pred[:, 2], pred[:, 3:] @ rotation.T)
     )
     assert np.linalg.norm(transformed_pred - expected) < 1e-4
+
+
+def test_s2_fixed_re_speed_scaling_and_schema_separation(monkeypatch):
+    sample = _se2_sample("fixed-re", 6, 0.0)
+    base_re = float(sample.metadata_json["simulation_params"]["reynolds"])
+    base_nu = REFERENCE_KINEMATIC_VISCOSITY_M2_S
+    normalizer = S2DimensionlessNormalizer.fit([sample])
+    base_features = build_dimensionless_features(sample)
+    base_targets = dimensionless_wind_targets(sample)
+    base_decoded = dimensionless_wind_to_lab(sample, base_targets)
+    np.testing.assert_allclose(
+        base_decoded,
+        np.concatenate((sample.u, sample.p, sample.wss), axis=1),
+        atol=1e-12,
+        rtol=1e-12,
+    )
+    model = AirfoilTransolver(
+        TransolverConfig(
+            feature_dim=SE2_FEATURE_DIM,
+            use_se2_features=True,
+            num_layers=2,
+            hidden_dim=16,
+            num_heads=2,
+            slice_num=8,
+            use_area_quadrature=True,
+        )
+    ).eval()
+    coords = torch.from_numpy(sample.coords.astype(np.float32)).unsqueeze(0)
+    mask = torch.ones(coords.shape[:2], dtype=torch.bool)
+    fidelity = torch.tensor([[0.7]])
+    model_features = torch.from_numpy(
+        normalizer.normalize_features(base_features)
+    ).unsqueeze(0)
+    weights = sdf_compensated_area_weights(
+        sample.coords, sample.connectivity, sample.sdf, beta=1.0, delta=1e-4
+    )
+    weights = torch.from_numpy((weights / weights.sum()).astype(np.float32)).unsqueeze(
+        0
+    )
+    with torch.no_grad():
+        base_prediction = model(
+            coords, model_features, mask, fidelity, node_weights=weights
+        )
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
+    from stage5_evaluate_baseline import predict_physical_fields
+
+    base_inference = predict_physical_fields(
+        model,
+        sample,
+        normalizer,
+        0.7,
+        torch.device("cpu"),
+        False,
+        quadrature_sdf_beta=1.0,
+        quadrature_sdf_delta=1e-4,
+    )
+    expected_inference = dimensionless_wind_to_lab(
+        sample,
+        normalizer.denormalize_targets(base_prediction[0]).numpy(),
+    )
+    np.testing.assert_allclose(base_inference, expected_inference, atol=1e-5, rtol=1e-6)
+    base_predicted_dimless = normalizer.denormalize_targets(base_prediction[0]).numpy()
+    base_predicted_lab = dimensionless_wind_to_lab(sample, base_predicted_dimless)
+
+    for factor in (0.5, 1.0, 1.75):
+        scaled = replace(
+            sample,
+            u_in=sample.u_in * factor,
+            u=sample.u * factor,
+            p=sample.p * factor**2,
+            wss=sample.wss * factor**2,
+            metadata_json={
+                "simulation_params": {
+                    "Uinf": float(np.linalg.norm(sample.u_in[0]) * factor),
+                    "reynolds": base_re,
+                    "nu": base_nu * factor,
+                }
+            },
+        )
+        monkeypatch.setattr(
+            dimensionless, "REFERENCE_KINEMATIC_VISCOSITY_M2_S", base_nu * factor
+        )
+        re_value, u_inf = validate_sample_reynolds(scaled, expected_reynolds=base_re)
+        sim = scaled.metadata_json["simulation_params"]
+        assert np.isclose(u_inf / float(sim["nu"]), re_value, rtol=1e-12)
+        assert re_value == base_re
+        assert np.isclose(u_inf, np.linalg.norm(sample.u_in[0]) * factor)
+        scaled_features = build_dimensionless_features(scaled)
+        scaled_targets = dimensionless_wind_targets(scaled)
+        np.testing.assert_allclose(scaled_features, base_features, atol=1e-6, rtol=0)
+        np.testing.assert_allclose(scaled_targets, base_targets, atol=1e-12, rtol=1e-12)
+        scaled_model_features = torch.from_numpy(
+            normalizer.normalize_features(scaled_features)
+        ).unsqueeze(0)
+        torch.testing.assert_close(
+            scaled_model_features, model_features, atol=1e-6, rtol=0
+        )
+        with torch.no_grad():
+            scaled_prediction = model(
+                coords,
+                scaled_model_features,
+                mask,
+                fidelity,
+                node_weights=weights,
+            )
+        torch.testing.assert_close(
+            scaled_prediction, base_prediction, atol=1e-5, rtol=0
+        )
+        decoded = dimensionless_wind_to_lab(scaled, scaled_targets)
+        np.testing.assert_allclose(
+            decoded[:, :2], base_decoded[:, :2] * factor, atol=1e-12, rtol=1e-12
+        )
+        np.testing.assert_allclose(
+            decoded[:, 2], base_decoded[:, 2] * factor**2, atol=1e-12, rtol=1e-12
+        )
+        np.testing.assert_allclose(
+            decoded[:, 3:], base_decoded[:, 3:] * factor**2, atol=1e-12, rtol=1e-12
+        )
+        predicted_dimless = normalizer.denormalize_targets(scaled_prediction[0]).numpy()
+        predicted_lab = dimensionless_wind_to_lab(scaled, predicted_dimless)
+        np.testing.assert_allclose(
+            predicted_lab[:, :2],
+            base_predicted_lab[:, :2] * factor,
+            atol=1e-4,
+            rtol=1e-5,
+        )
+        np.testing.assert_allclose(
+            predicted_lab[:, 2:],
+            base_predicted_lab[:, 2:] * factor**2,
+            atol=1e-4,
+            rtol=1e-5,
+        )
+        scaled_inference = predict_physical_fields(
+            model,
+            scaled,
+            normalizer,
+            0.7,
+            torch.device("cpu"),
+            False,
+            quadrature_sdf_beta=1.0,
+            quadrature_sdf_delta=1e-4,
+        )
+        np.testing.assert_allclose(
+            scaled_inference[:, :2],
+            base_inference[:, :2] * factor,
+            atol=1e-4,
+            rtol=1e-5,
+        )
+        np.testing.assert_allclose(
+            scaled_inference[:, 2:],
+            base_inference[:, 2:] * factor**2,
+            atol=1e-4,
+            rtol=1e-5,
+        )
+    monkeypatch.setattr(dimensionless, "REFERENCE_KINEMATIC_VISCOSITY_M2_S", base_nu)
+    saved = normalizer.to_dict()
+    assert saved["mode"] == "s2_buckingham_pi"
+    assert saved["schema_version"] == S2_SCHEMA_VERSION == 3
+    assert saved["feature_names"] == list(S2_FEATURE_NAMES)
+    assert saved["feature_channel_15"] == "log_physical_reynolds"
+    assert saved["continuous_channel_indices"] == list(S2_CONTINUOUS_CHANNEL_INDICES)
+    with pytest.raises(ValueError, match="schema"):
+        S2DimensionlessNormalizer.from_dict({**saved, "mode": "s1_se2"})
+    with pytest.raises(ValueError, match="channel layout"):
+        S2DimensionlessNormalizer.from_dict(
+            {**saved, "feature_names": list(SE2_FEATURE_NAMES)}
+        )
+    with pytest.raises(ValueError, match="channel layout"):
+        S2DimensionlessNormalizer.from_dict(
+            {**saved, "continuous_channel_indices": [0, 1, 2, 3, 4]}
+        )
+    with pytest.raises(ValueError, match="schema-tagged"):
+        SE2FeatureNormalizer.from_dict(saved)
+    with pytest.raises(ValueError, match="Re metadata disagrees with manifest"):
+        validate_sample_reynolds(sample, expected_reynolds=2_500_001.0)
+    speed = float(np.linalg.norm(sample.u_in[0]))
+    derived_re = physical_reynolds_from_speed(speed)
+    rounded_reported_re = derived_re * (1.0 + 0.75 * RE_PHYSICAL_REL_TOL)
+    rounded = replace(
+        sample,
+        metadata_json={
+            "simulation_params": {
+                "Uinf": speed,
+                "reynolds": rounded_reported_re,
+                "nu": REFERENCE_KINEMATIC_VISCOSITY_M2_S,
+            }
+        },
+    )
+    rounded_features = build_dimensionless_features(rounded)
+    assert np.isclose(rounded_features[0, 15], np.log(derived_re), rtol=0.0, atol=1e-6)
+    assert not np.isclose(
+        rounded_features[0, 15], np.log(rounded_reported_re), rtol=0.0, atol=1e-7
+    )
+    bad_relation = replace(
+        sample,
+        u_in=sample.u_in * 1.5,
+        metadata_json={
+            "simulation_params": {
+                "Uinf": float(np.linalg.norm(sample.u_in[0]) * 1.5),
+                "reynolds": base_re,
+                "nu": base_nu,
+            }
+        },
+    )
+    with pytest.raises(ValueError, match="U_inf\\*c/nu"):
+        validate_sample_reynolds(
+            bad_relation,
+            expected_reynolds=base_re,
+            expected_u_inf=float(np.linalg.norm(sample.u_in[0]) * 1.5),
+        )
+
+
+def test_s2_training_uses_train_only_stats_and_reloads_exactly(
+    tmp_path, config, model_config
+):
+    train = [_se2_sample("s2-train-a", 5, 0.0), _se2_sample("s2-train-b", 7, 0.5)]
+    val = [_se2_sample("s2-val", 6, 1.0)]
+    config = replace(
+        config,
+        total_steps=2,
+        eval_every=1,
+        use_area_quadrature=True,
+        quadrature_sdf_beta=1.0,
+        use_se2_features=True,
+        use_dimensionless_physics=True,
+    )
+    model_config = replace(
+        model_config,
+        use_area_quadrature=True,
+        use_se2_features=True,
+        feature_dim=SE2_FEATURE_DIM,
+    )
+    record = run_training(config, train, val, tmp_path, model_config)
+    saved = S2DimensionlessNormalizer.load_json(tmp_path / "s2_normalizer.json")
+    expected = S2DimensionlessNormalizer.fit(train)
+    assert record["status"] == "completed"
+    assert record["reload_abs_diff"] < 1e-5
+    assert saved.to_dict() == expected.to_dict()
+    assert saved.to_dict() != S2DimensionlessNormalizer.fit([*train, *val]).to_dict()
+    source_hashes = record["manifest_meta"]["python_source_sha256"]
+    assert list(source_hashes) == sorted(source_hashes)
+    assert source_hashes == trainer.python_source_sha256_map()
+
+    best = torch.load(
+        tmp_path / "best_checkpoint.pt", map_location="cpu", weights_only=True
+    )
+    assert best["manifest_meta"]["python_source_sha256"] == source_hashes
+    saved_normalizer_bytes = (tmp_path / "s2_normalizer.json").read_bytes()
+    normalizer_sha256 = hashlib.sha256(saved_normalizer_bytes).hexdigest()
+    assert best["s2_normalizer_sha256"] == normalizer_sha256
+    assert record["s2_normalizer_sha256"] == normalizer_sha256
+    model = AirfoilTransolver(TransolverConfig(**best["model_config"])).eval()
+    model.load_state_dict(best["model"], strict=True)
+    legacy = AirfoilNormalizer.load_json(tmp_path / "normalizer.json")
+    item = AirfoilMeshDataset(
+        val,
+        legacy,
+        fixed_fidelity=config.fixed_fidelity,
+        quadrature_sdf_beta=config.quadrature_sdf_beta,
+        quadrature_sdf_delta=config.quadrature_sdf_delta,
+        s2_normalizer=saved,
+    )[0]
+    batch = collate_airfoil_batch([item])
+    with torch.no_grad():
+        prediction = model(
+            batch["coords"],
+            batch["features"],
+            batch["node_mask"],
+            batch["fidelity"],
+            node_weights=batch["node_weights"],
+        )
+    dimensionless = saved.denormalize_targets(prediction)
+    duplicate = AirfoilTransolver(TransolverConfig(**best["model_config"])).eval()
+    duplicate.load_state_dict(best["model"], strict=True)
+    with torch.no_grad():
+        duplicate_prediction = duplicate(
+            batch["coords"],
+            batch["features"],
+            batch["node_mask"],
+            batch["fidelity"],
+            node_weights=batch["node_weights"],
+        )
+    torch.testing.assert_close(prediction, duplicate_prediction, atol=0, rtol=0)
+    assert torch.isfinite(dimensionless).all()
+    assert np.isfinite(
+        dimensionless_wind_to_lab(
+            val[0], saved.denormalize_targets_np(prediction[0].numpy())
+        )
+    ).all()
+
+    (tmp_path / "s2_normalizer.json").write_bytes(saved_normalizer_bytes + b" ")
+    with pytest.raises(ValueError, match="normalizer digest"):
+        run_training(config, train, val, tmp_path, model_config, resume=True)
+    (tmp_path / "s2_normalizer.json").write_bytes(saved_normalizer_bytes)
+    with patch.object(
+        S2DimensionlessNormalizer, "fit", side_effect=AssertionError("unexpected fit")
+    ):
+        resumed = run_training(config, train, val, tmp_path, model_config, resume=True)
+    assert resumed["status"] == "completed"
+    assert resumed["reload_abs_diff"] < 1e-5
+    assert (
+        S2DimensionlessNormalizer.load_json(tmp_path / "s2_normalizer.json").to_dict()
+        == saved.to_dict()
+    )
+
+
+def test_s2_loss_denormalizes_and_rotates_wind_vectors_to_lab_axes(
+    config, model_config
+):
+    samples = [_se2_sample("s2-loss-a", 5, 0.0), _se2_sample("s2-loss-b", 7, 0.5)]
+    assert np.all(np.abs(samples[0].u_in[:, 1]) > 0.0)
+    legacy = AirfoilNormalizer.fit(samples)
+    normalizer = S2DimensionlessNormalizer.fit(samples)
+    batch = collate_airfoil_batch(
+        [
+            AirfoilMeshDataset(
+                samples,
+                legacy,
+                s2_normalizer=normalizer,
+            )[index]
+            for index in range(len(samples))
+        ]
+    )
+    model = AirfoilTransolver(
+        replace(model_config, use_se2_features=True, feature_dim=SE2_FEATURE_DIM)
+    )
+    pred_norm = torch.full_like(batch["targets"], 0.2, requires_grad=True)
+    with patch.object(AirfoilTransolver, "forward", return_value=pred_norm):
+        actual, _ = trainer._batch_loss(
+            model,
+            batch,
+            AirfoilRelL2Loss(),
+            legacy,
+            torch.device("cpu"),
+            False,
+            s2_normalizer=normalizer,
+        )
+    prediction_dimensionless = normalizer.denormalize_targets(pred_norm)
+    rotation = batch["rot_lab_to_wind"]
+    prediction_lab = rotate_dimensionless_targets_to_lab(
+        prediction_dimensionless, rotation
+    )
+    target_lab = rotate_dimensionless_targets_to_lab(
+        batch["targets_dimensionless"], rotation
+    )
+    expected, _ = AirfoilRelL2Loss().forward_physical(
+        prediction_lab,
+        target_lab,
+        batch["on_surface"],
+        batch["node_mask"],
+    )
+    wind_axis_loss, _ = AirfoilRelL2Loss().forward_physical(
+        prediction_dimensionless,
+        batch["targets_dimensionless"],
+        batch["on_surface"],
+        batch["node_mask"],
+    )
+    torch.testing.assert_close(actual, expected)
+    assert not torch.isclose(actual, wind_axis_loss)
+    actual.backward()
+    assert pred_norm.grad is not None
+    assert torch.isfinite(pred_norm.grad).all()
+    assert pred_norm.grad[~batch["node_mask"]].count_nonzero() == 0
+    assert pred_norm.grad[batch["node_mask"]].abs().sum() > 0
+
+
+def test_existing_s1_checkpoint_predictor_parity(monkeypatch):
+    root = Path(__file__).resolve().parents[1]
+    run_dir = root / "artifacts" / "stage8_s1" / "s1_se2_h3_lvl07_seed43"
+    checkpoint_path = run_dir / "best_checkpoint.pt"
+    normalizer_path = run_dir / "se2_normalizer.json"
+    if not checkpoint_path.is_file() or not normalizer_path.is_file():
+        pytest.skip("Existing Stage 8A S1 checkpoint is not present")
+
+    monkeypatch.syspath_prepend(str(root / "scripts"))
+    from stage5_evaluate_baseline import predict_physical_fields
+
+    checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
+    model_config = TransolverConfig(**checkpoint["model_config"])
+    model = AirfoilTransolver(model_config).eval()
+    model.load_state_dict(checkpoint["model"], strict=True)
+    normalizer = SE2FeatureNormalizer.load_json(normalizer_path)
+    sample = _se2_sample("s1-checkpoint-parity", 6, 0.0)
+    raw_features, rotation = build_se2_features(
+        sample,
+        r_anchor_delta=normalizer.r_anchor_delta,
+        sdf_delta=normalizer.sdf_delta,
+    )
+    coords = torch.from_numpy(sample.coords.astype(np.float32)).unsqueeze(0)
+    features = torch.from_numpy(normalizer.normalize_features(raw_features)).unsqueeze(
+        0
+    )
+    mask = torch.ones(coords.shape[:2], dtype=torch.bool)
+    fidelity = torch.tensor([[0.7]])
+    area = nodal_area_weights(sample.coords, sample.connectivity)
+    area *= np.power(np.maximum(sample.sdf[:, 0], 0.0) + 1e-4, -1.0)
+    area /= area.sum()
+    node_weights = torch.from_numpy(area.astype(np.float32)).unsqueeze(0)
+    with torch.no_grad():
+        pred_norm = model(coords, features, mask, fidelity, node_weights=node_weights)[
+            0
+        ]
+        expected = normalizer.denormalize_and_rotate_targets_to_lab(
+            pred_norm, torch.from_numpy(rotation)
+        )
+    actual = predict_physical_fields(
+        model,
+        sample,
+        normalizer,
+        0.7,
+        torch.device("cpu"),
+        False,
+        quadrature_sdf_beta=1.0,
+        quadrature_sdf_delta=1e-4,
+    )
+    np.testing.assert_array_equal(actual, expected.numpy())
 
 
 def test_training_artifacts_and_extended_resume(
@@ -456,6 +907,7 @@ def test_same_budget_resume_matches_uninterrupted_run(
         legacy[key].pop("use_area_quadrature", None)
         legacy[key].pop("quadrature_eps", None)
         legacy[key].pop("use_se2_features", None)
+        legacy[key].pop("use_dimensionless_physics", None)
     legacy["config"].pop("coord_scale")
     legacy["config"].pop("quadrature_sdf_beta")
     legacy["config"].pop("quadrature_sdf_delta")

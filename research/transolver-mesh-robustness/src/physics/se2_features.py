@@ -580,6 +580,8 @@ class SE2FeatureNormalizer:
     @classmethod
     def from_dict(cls, stats: Mapping[str, Any]) -> SE2FeatureNormalizer:
         """Restore a normalizer from saved JSON statistics."""
+        if "mode" in stats or "schema_version" in stats:
+            raise ValueError("A schema-tagged normalizer is not a legacy S1 normalizer")
         return cls(
             feature_mean=np.asarray(stats["feature_mean"], dtype=np.float64),
             feature_std=np.asarray(stats["feature_std"], dtype=np.float64),

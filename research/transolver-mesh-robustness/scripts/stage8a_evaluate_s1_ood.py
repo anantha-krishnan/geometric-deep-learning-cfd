@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import math
 import statistics
 import sys
 from collections import Counter
+from collections.abc import Callable
 from pathlib import Path
 from time import perf_counter
 from typing import Any
@@ -21,12 +23,22 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from eval.metrics import _extract_freestream_conditions
 from evaluate_exploratory_ood import c_flags, nondimensional_rmse, nonfinite_as_null
+from physics.dimensionless import (
+    RE_METADATA_ABS_TOL,
+    RE_PHYSICAL_REL_TOL,
+    U_INF_METADATA_ABS_TOL,
+    S2DimensionlessNormalizer,
+    reynolds_physical_diagnostics,
+    reynolds_physics_provenance,
+    validate_sample_reynolds,
+)
 from physics.quadrature import sdf_compensated_area_weights
 from stage5_evaluate_baseline import (
     AirfoilSample,
     AirfoilTransolver,
     SE2FeatureNormalizer,
     TransolverConfig,
+    _load_s2_normalizer_verified,
     build_se2_features,
     compare_pair_on_common_domain,
     evaluate_native_accuracy,
@@ -34,6 +46,7 @@ from stage5_evaluate_baseline import (
     load_airfoil_hdf5,
     make_common_volume_grid,
     predict_physical_fields,
+    python_source_sha256_map,
 )
 
 Record = dict[str, Any]
@@ -42,6 +55,11 @@ ARTIFACTS = ROOT / "artifacts"
 SOURCE = ARTIFACTS / "exploratory_cfd_v1"
 FROZEN = ARTIFACTS / "exploratory_ood_seed43_v1_continuation" / "summary.json"
 RUN = ARTIFACTS / "stage8_s1" / "s1_se2_h3_lvl07_seed43"
+RUN_S2 = ARTIFACTS / "stage8b_s2" / "s2_dimless_s1_h3_lvl07_seed43"
+S1_OOD_SUMMARY = RUN / "eval_ood" / "s1_ood_summary.json"
+S1_OOD_SUMMARY_SHA256 = (
+    "c01f8026f74a66a8495d067d1f106c9543b1aacc057aabfbabb5cc28d7a073bb"
+)
 MODELS = ("baseline", "h3", "s1_h3")
 LEVELS = ("00", "07", "09")
 PAIRS = (("07", "09"), ("00", "09"))
@@ -198,6 +216,133 @@ def load_s1(
     return model.requires_grad_(False).eval().to(device), normalizer, provenance
 
 
+def load_s2(
+    selection: Record, device: torch.device
+) -> tuple[AirfoilTransolver, S2DimensionlessNormalizer, Record]:
+    checkpoint_path = RUN_S2 / "best_checkpoint.pt"
+    normalizer_path = RUN_S2 / "s2_normalizer.json"
+    record_path = RUN_S2 / "run_record.json"
+    record = json.loads(record_path.read_bytes())
+    ckpt = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
+    config = ckpt["config"]
+    model_config = TransolverConfig(**ckpt["model_config"])
+    meta = record["manifest_meta"]
+    if (
+        record["run_id"] != RUN_S2.name
+        or record["status"] != "completed"
+        or record["best_step"] != ckpt["step"]
+        or record.get("config") != ckpt.get("config")
+        or config != record["config"]
+        or ckpt["model_config"] != record["model_config"]
+        or ckpt.get("manifest_meta") != record.get("manifest_meta")
+        or record.get("manifest_meta", {}).get("reynolds_physics")
+        != reynolds_physics_provenance()
+        or record.get("manifest_meta", {}).get("python_source_sha256")
+        != python_source_sha256_map(ROOT)
+        or record.get("s2_normalizer_sha256") != ckpt.get("s2_normalizer_sha256")
+        or (
+            config["seed"],
+            config["train_level"],
+            config["fixed_fidelity"],
+            config["use_se2_features"],
+            config["use_dimensionless_physics"],
+            config["use_area_quadrature"],
+            config["quadrature_sdf_beta"],
+            config["quadrature_sdf_delta"],
+            config["coord_scale"],
+        )
+        != (43, "07", FIDELITY, True, True, True, BETA, DELTA, 1000.0)
+        or not model_config.use_se2_features
+        or not model_config.use_area_quadrature
+        or model_config.quadrature_eps != 1e-15
+        or meta["split_manifest_sha256"] != selection["inputs_sha256"]["split"]
+        or meta["eval_protocol_sha256"] != selection["inputs_sha256"]["protocol"]
+        or meta["dataset_revision"] != selection["dataset_revision"]
+    ):
+        raise ValueError("Unexpected frozen S2 configuration or provenance")
+    normalizer, normalizer_sha256 = _load_s2_normalizer_verified(
+        normalizer_path, record, ckpt
+    )
+    model = AirfoilTransolver(model_config)
+    model.load_state_dict(ckpt["model"], strict=True)
+    provenance = {
+        "run_id": RUN_S2.name,
+        "step": ckpt["step"],
+        "model_config": ckpt["model_config"],
+        "quadrature_sdf_beta": BETA,
+        "quadrature_sdf_delta": DELTA,
+        "normalizer_mode": normalizer.mode,
+        "normalizer_schema_version": normalizer.schema_version,
+        "normalizer_sha256": normalizer_sha256,
+        "reynolds_physics": reynolds_physics_provenance(),
+        "python_source_sha256": record["manifest_meta"]["python_source_sha256"],
+        "sha256": {
+            checkpoint_path.name: file_sha256_and_size(checkpoint_path)[0],
+            normalizer_path.name: normalizer_sha256,
+            record_path.name: file_sha256_and_size(record_path)[0],
+        },
+    }
+    return model.requires_grad_(False).eval().to(device), normalizer, provenance
+
+
+def load_s1_comparison(selection: Record) -> tuple[dict[str, Record], str]:
+    raw = S1_OOD_SUMMARY.read_bytes()
+    digest = hashlib.sha256(raw).hexdigest()
+    if digest != S1_OOD_SUMMARY_SHA256:
+        raise ValueError("Frozen S1 OOD comparator has an unexpected SHA-256")
+    report = json.loads(raw)
+    selected = selection["selected"]
+    cases = report.get("cases", [])
+    case_ids = [row["case"]["sample_id"] for row in cases]
+    selected_ids = [case["sample_id"] for case in selected]
+    by_id = {row["case"]["sample_id"]: row for row in cases}
+    if (
+        report.get("status") != "complete"
+        or report.get("coverage")
+        != {"n_cases": 33, "n_meshes": 99, "levels": list(LEVELS)}
+        or len(case_ids) != len(selected_ids)
+        or len(set(case_ids)) != len(case_ids)
+        or len(set(selected_ids)) != len(selected_ids)
+        or case_ids != selected_ids
+        or list(by_id) != selected_ids
+        or report["provenance"]["s1_h3"]["run_id"] != RUN.name
+    ):
+        raise ValueError("Frozen S1 OOD comparator has unexpected provenance/coverage")
+    for case in selected:
+        sid = case["sample_id"]
+        row = by_id[sid]
+        if (
+            row["case"] != case
+            or set(row["A"]) != set(LEVELS)
+            or set(row["B"]) != {f"{a}_vs_{b}" for a, b in PAIRS}
+        ):
+            raise ValueError(f"Frozen S1 OOD comparator case differs for {sid}")
+        if any("s1_h3" not in row["A"][level] for level in LEVELS) or any(
+            "s1_h3" not in row["B"][pair] for pair in row["B"]
+        ):
+            raise ValueError(f"Frozen S1 OOD metrics are incomplete for {sid}")
+    return by_id, digest
+
+
+def _assert_s2_outputs_available(outputs: tuple[Path, Path]) -> None:
+    if any(path.exists() for path in outputs):
+        raise FileExistsError("Refusing to overwrite Stage 8B OOD reports")
+
+
+def _assert_outputs_available(outputs: tuple[Path, Path], candidate: str) -> None:
+    if any(path.exists() for path in outputs):
+        raise FileExistsError(f"Refusing to overwrite {candidate} OOD reports")
+
+
+def _output_paths(
+    candidate: str, output_dir: Path | None
+) -> tuple[Path, tuple[Path, Path]]:
+    run_dir = RUN_S2 if candidate == "s2" else RUN
+    out = output_dir if output_dir is not None else run_dir / "eval_ood"
+    stem = "s2_ood" if candidate == "s2" else "s1_ood"
+    return out, (out / f"{stem}_summary.json", out / f"{stem}_summary.md")
+
+
 @torch.no_grad()
 def predict_s1(
     model: AirfoilTransolver,
@@ -236,6 +381,25 @@ def predict_s1(
     return result
 
 
+def predict_s2(
+    model: AirfoilTransolver,
+    sample: AirfoilSample,
+    norm: S2DimensionlessNormalizer,
+    device: torch.device,
+) -> F64:
+    result = predict_physical_fields(
+        model,
+        sample,
+        norm,
+        FIDELITY,
+        device,
+        True,
+        quadrature_sdf_beta=BETA,
+        quadrature_sdf_delta=DELTA,
+    )
+    return np.asarray(result, dtype=np.float64)
+
+
 def load_local_mesh(case: Record, level: str, entry: Record) -> AirfoilSample:
     sid = case["sample_id"]
     base = SOURCE / "hdf5"
@@ -246,6 +410,11 @@ def load_local_mesh(case: Record, level: str, entry: Record) -> AirfoilSample:
     ):
         raise ValueError(f"Local HDF5 receipt mismatch for {sid}/{level}")
     sample = load_airfoil_hdf5(path)
+    re_value, speed = validate_sample_reynolds(
+        sample,
+        expected_reynolds=float(case["reynolds"]),
+        expected_u_inf=float(case["u_inf"]),
+    )
     if (
         (sample.sample_id, sample.fidelity_id) != (sid, level)
         or len(sample.coords) != int(case["expected_levels"][level]["n_nodes"])
@@ -257,6 +426,12 @@ def load_local_mesh(case: Record, level: str, entry: Record) -> AirfoilSample:
         )
     ):
         raise ValueError(f"Local HDF5 metadata mismatch for {sid}/{level}")
+    if not math.isclose(
+        re_value, float(case["reynolds"]), rel_tol=0.0, abs_tol=RE_METADATA_ABS_TOL
+    ) or not math.isclose(
+        speed, float(case["u_inf"]), rel_tol=0.0, abs_tol=U_INF_METADATA_ABS_TOL
+    ):
+        raise ValueError(f"Local HDF5 Re/Uinf mismatch for {sid}/{level}")
     return sample
 
 
@@ -265,9 +440,12 @@ def evaluate_cases(
     receipts: dict[str, Record],
     linked: dict[str, Record],
     model: AirfoilTransolver,
-    norm: SE2FeatureNormalizer,
+    norm: SE2FeatureNormalizer | S2DimensionlessNormalizer,
     device: torch.device,
-) -> tuple[list[Record], list[str]]:
+    candidate_name: str,
+    predictor: Callable[..., F64],
+    s1_comparisons: dict[str, Record] | None = None,
+) -> tuple[list[Record], list[str], list[Record]]:
     protocol = selection["protocol_grid"]
     v = protocol["volume_grid"]
     grid, _ = make_common_volume_grid(
@@ -279,6 +457,7 @@ def evaluate_cases(
     n_surf = protocol["surface_arc_grid"]["n_grid"]
     rows = []
     parity = []
+    re_validation = []
     for case in selection["selected"]:
         sid, speed = case["sample_id"], case["u_inf"]
         saved = linked[sid]
@@ -293,7 +472,25 @@ def evaluate_cases(
             raise RuntimeError("Shared-GPU headroom below 5 GiB; stopped")
         for level in LEVELS:
             sample = load_local_mesh(case, level, receipts[sid]["files"][level])
-            pred = predict_s1(model, sample, norm, device)
+            metadata_re, speed = validate_sample_reynolds(
+                sample,
+                expected_reynolds=float(case["reynolds"]),
+                expected_u_inf=float(case["u_inf"]),
+            )
+            physical = reynolds_physical_diagnostics(metadata_re, speed)
+            re_validation.append(
+                {
+                    "partition": "ood",
+                    "sample_id": sid,
+                    "level": level,
+                    "manifest_reynolds": float(case["reynolds"]),
+                    "metadata_reynolds": metadata_re,
+                    **physical,
+                    "u_inf_from_u_in": speed,
+                    "manifest_u_inf": float(case["u_inf"]),
+                }
+            )
+            pred = predictor(model, sample, norm, device)
             if not rows:
                 stage5 = predict_physical_fields(
                     model,
@@ -312,7 +509,11 @@ def evaluate_cases(
             samples[level], predictions[level] = sample, pred
             native = evaluate_native_accuracy(sample, pred)
             row["A"][level] = {name: saved["A"][level][name] for name in MODELS[:2]}
-            row["A"][level]["s1_h3"] = nonfinite_as_null(
+            if candidate_name == "s2":
+                if s1_comparisons is None:
+                    raise ValueError("S2 evaluation requires the frozen S1 comparator")
+                row["A"][level]["s1_h3"] = s1_comparisons[sid]["A"][level]["s1_h3"]
+            row["A"][level][candidate_name] = nonfinite_as_null(
                 {**native, **nondimensional_rmse(native, speed, native=True)}
             )
         for a, b in PAIRS:
@@ -332,13 +533,17 @@ def evaluate_cases(
             ):
                 raise ValueError(f"Common-grid coverage mismatch for {sid}/{pair}")
             row["B"][pair] = {name: frozen_b[name] for name in (*MODELS[:2], "cfd")}
-            row["B"][pair]["s1_h3"] = {
+            if candidate_name == "s2":
+                if s1_comparisons is None:
+                    raise ValueError("S2 evaluation requires the frozen S1 comparator")
+                row["B"][pair]["s1_h3"] = s1_comparisons[sid]["B"][pair]["s1_h3"]
+            row["B"][pair][candidate_name] = {
                 **raw,
                 **nondimensional_rmse(raw, speed, native=False),
             }
         rows.append(row)
         print(f"{len(rows):2d}/33 {sid} [{case['group']}] complete", flush=True)
-    return rows, parity
+    return rows, parity, re_validation
 
 
 def cohort_rows(rows: list[Record], label: str) -> list[Record]:
@@ -362,9 +567,17 @@ def paired(left: list[float], right: list[float]) -> Record:
     }
 
 
-def summarize(rows: list[Record], frozen: Record, section: str, mesh: str) -> Record:
+def summarize(
+    rows: list[Record],
+    frozen: Record,
+    section: str,
+    mesh: str,
+    candidate_name: str,
+) -> Record:
     table = {}
-    models = MODELS if section == "A" else (*MODELS, "cfd")
+    models = (*MODELS, *([candidate_name] if candidate_name not in MODELS else []))
+    if section == "B":
+        models = (*models, "cfd")
     for label, (group, _, unflagged) in COHORTS.items():
         members = cohort_rows(rows, label)
         stats = {}
@@ -379,7 +592,7 @@ def summarize(rows: list[Record], frozen: Record, section: str, mesh: str) -> Re
             if not unflagged:
                 saved = frozen["by_group"][group]["metrics"][section][mesh]
                 for model in models:
-                    if model != "s1_h3":
+                    if model in MODELS and model != "s1_h3":
                         entry = saved[model][metric]
                         if (medians[model], len(members)) != (
                             entry["median"],
@@ -393,6 +606,10 @@ def summarize(rows: list[Record], frozen: Record, section: str, mesh: str) -> Re
                 "medians": medians,
                 "s1_minus_h3": paired(values["s1_h3"], values["h3"]),
             }
+            if candidate_name != "s1_h3":
+                entry["candidate_minus_s1_h3"] = paired(
+                    values[candidate_name], values["s1_h3"]
+                )
             if section == "B":
                 entry["s1_minus_cfd"] = paired(values["s1_h3"], values["cfd"])
             else:
@@ -431,7 +648,7 @@ def log_power_law(speed: F64, values: F64) -> Record:
     }
 
 
-def speed_scaling(rows: list[Record]) -> Record:
+def speed_scaling(rows: list[Record], candidate_name: str) -> Record:
     members = [
         r
         for r in rows
@@ -450,7 +667,8 @@ def speed_scaling(rows: list[Record]) -> Record:
         region, channel = suffix.split("_", 1)
         dim_key = f"{region}_weighted_rmse_{channel}"
         stats = {}
-        for name in MODELS:
+        models = (*MODELS, *([candidate_name] if candidate_name not in MODELS else []))
+        for name in models:
             native = [r["A"]["07"][name] for r in members]
             dim, nd = (
                 log_power_law(
@@ -476,9 +694,16 @@ def fmt(value: float | None) -> str:
     return "NA" if value is None else f"{value:.6g}"
 
 
-def markdown(result: Record) -> str:
+def markdown(result: Record, candidate_name: str) -> str:
+    model_names = (*MODELS, *([candidate_name] if candidate_name not in MODELS else []))
+    model_labels = {
+        "baseline": "Baseline",
+        "h3": "H3",
+        "s1_h3": "S1+H3",
+        "s2": "S2",
+    }
     lines = [
-        "# Stage 8A — 33-case exploratory OOD screen",
+        f"# Stage 8 {'B' if candidate_name == 's2' else 'A'} — 33-case exploratory OOD screen",
         "",
         "Frozen seed-43 S1+H3; **33 cases / 99 local meshes**; CUDA bf16, 80% allocator cap, eval/no-grad, fidelity 0.7. Baseline and H3 were not rerun. Gates: none; this is a descriptive screen, not confirmation or convergence evidence.",
         "",
@@ -486,7 +711,7 @@ def markdown(result: Record) -> str:
         + ", ".join(sorted(result["high_c_flags"]))
         + ".",
         "",
-        "All cells are medians across physical cases. Δ is the median of casewise S1 minus comparator; improved counts strict reductions (ties are not wins). RMSE uses `u/U_inf`, `p/q`, `wss/q`, `q = 0.5 U_inf²`.",
+        "All cells are medians across physical cases. The S1−H3 column is the historical comparison; candidate−S1+H3 is reported separately for S2. Improved counts strict reductions (ties are not wins). RMSE uses `u/U_inf`, `p/q`, `wss/q`, `q = 0.5 U_inf²`.",
         "",
         "Metric A loads are absolute errors vs native OpenFOAM coefficients. B and C loads compare native integrated coefficients across the two meshes, matching the frozen comparison; the JSON also retains raw OpenFOAM coefficient differences in C. A uses native area/length weights; B and C use the pinned common volume/arc grids.",
         "",
@@ -494,18 +719,27 @@ def markdown(result: Record) -> str:
     for section in ("A", "B"):
         for mesh, table in result[section].items():
             is_a = section == "A"
+            extra_columns = 1 if is_a else 3
+            candidate_columns = 2 if candidate_name != "s1_h3" else 0
+            divider = "|---|---|" + "---:|" * (
+                len(model_names) + 2 + candidate_columns + extra_columns
+            )
+            header = (
+                "| Cohort | Metric | "
+                + " | ".join(model_labels[name] for name in model_names)
+                + " | Δ S1−H3 | Improved/n |"
+            )
+            if candidate_name != "s1_h3":
+                header += " Δ candidate−S1+H3 | Improved/n |"
+            header += (
+                " S1 vs controls (rank) |" if is_a else " CFD C | Δ S1−C | S1<C/n |"
+            )
             lines.extend(
                 [
                     f"## Metric {section} — `{mesh}`",
                     "",
-                    "| Cohort | Metric | Baseline | H3 | S1+H3 | Δ S1−H3 | Improved/n | "
-                    + (
-                        "S1 vs controls (rank) |"
-                        if is_a
-                        else "CFD C | Δ S1−C | S1<C/n |"
-                    ),
-                    "|---|---|---:|---:|---:|---:|---:|"
-                    + ("---:|" if is_a else "---:|---:|---:|"),
+                    header,
+                    divider,
                 ]
             )
             for cohort, summary in table.items():
@@ -514,10 +748,18 @@ def markdown(result: Record) -> str:
                     cells = [
                         cohort,
                         channel.replace("|", "\\|"),
-                        *(fmt(med[name]) for name in MODELS),
+                        *(fmt(med[name]) for name in model_names),
                         fmt(change["median"]),
                         f"{change['improved']}/{change['n']}",
                     ]
+                    if candidate_name != "s1_h3":
+                        candidate_change = entry["candidate_minus_s1_h3"]
+                        cells.extend(
+                            [
+                                fmt(candidate_change["median"]),
+                                f"{candidate_change['improved']}/{candidate_change['n']}",
+                            ]
+                        )
                     if is_a:
                         rank = (
                             summary["ranked_multiplier_vs_controls"].index(channel) + 1
@@ -544,13 +786,15 @@ def markdown(result: Record) -> str:
             "",
             "Pooled log-log OLS, `RMSE ∝ U_inf^b`; cells are `b_dim / b_nd / R²_dim / R²_nd`. Speed and Reynolds cohort covary, and `b_nd = b_dim − k` follows from the normalization, not from an independent fit result.",
             "",
-            "| Metric | k | Baseline | H3 | S1+H3 |",
-            "|---|---:|---:|---:|---:|",
+            "| Metric | k | "
+            + " | ".join(model_labels[name] for name in model_names)
+            + " |",
+            "|---|---:|" + "---:|" * len(model_names),
         ]
     )
     for channel, fits in result["speed_scaling"]["fits"].items():
         cells = [channel, str(fits["k"])]
-        for name in MODELS:
+        for name in model_names:
             dim, nd = fits[name]["dimensional"], fits[name]["nondimensional"]
             cells.append(
                 " / ".join(
@@ -562,22 +806,57 @@ def markdown(result: Record) -> str:
     return "\n".join([*lines, ""])
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--candidate",
+        choices=("s1", "s2"),
+        default="s1",
+        help="Evaluate S1+H3 (existing default) or the separate Stage 8B S2 run.",
+    )
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=None,
+        help="Write reports to this alternate directory without replacing prior reports.",
+    )
+    args = parser.parse_args(argv)
+    out, outputs = _output_paths(args.candidate, args.output_dir)
+    _assert_outputs_available(outputs, args.candidate)
     start = perf_counter()
     frozen, selection, receipts, linked = load_frozen()
     torch.set_num_threads(1)
     torch.set_num_interop_threads(1)
-    if not torch.cuda.is_available() or not torch.cuda.is_bf16_supported():
-        raise RuntimeError("CUDA with bf16 is required; no CPU or FP32 fallback")
+    if not torch.cuda.is_available() or not torch.cuda.is_bf16_supported(
+        including_emulation=False
+    ):
+        raise RuntimeError("Native CUDA bf16 is required; no CPU or FP32 fallback")
     device = torch.device("cuda:0")
     torch.cuda.set_per_process_memory_fraction(0.80, device)
     free, total = torch.cuda.mem_get_info(device)
     if free < 8 * GIB:
         raise RuntimeError("Shared-GPU admission refused: free CUDA memory below 8 GiB")
     torch.cuda.reset_peak_memory_stats(device)
-    model, normalizer, provenance = load_s1(selection, device)
-    rows, parity = evaluate_cases(
-        selection, receipts, linked, model, normalizer, device
+    if args.candidate == "s2":
+        candidate_name = "s2"
+        s1_comparisons, s1_comparison_sha256 = load_s1_comparison(selection)
+        model, normalizer, provenance = load_s2(selection, device)
+        predictor = predict_s2
+    else:
+        candidate_name = "s1_h3"
+        model, normalizer, provenance = load_s1(selection, device)
+        predictor = predict_s1
+        s1_comparisons, s1_comparison_sha256 = None, None
+    rows, parity, re_validation = evaluate_cases(
+        selection,
+        receipts,
+        linked,
+        model,
+        normalizer,
+        device,
+        candidate_name,
+        predictor,
+        s1_comparisons,
     )
     result = {
         "status": "complete",
@@ -594,9 +873,28 @@ def main() -> None:
             "frozen_case_sha256": {
                 p["sample_id"]: p["result_sha256"] for p in frozen["progress"]
             },
-            "s1_h3": provenance,
+            candidate_name: provenance,
+            "candidate": candidate_name,
             "protocol_grid": selection["protocol_grid"],
             "parity_with_stage5_exact": parity,
+            **(
+                {"s1_ood_comparison_sha256": s1_comparison_sha256}
+                if s1_comparison_sha256 is not None
+                else {}
+            ),
+            **(
+                {
+                    "re_metadata_validation": {
+                        "sample_levels": re_validation,
+                        "re_absolute_tolerance": RE_METADATA_ABS_TOL,
+                        "u_inf_absolute_tolerance": U_INF_METADATA_ABS_TOL,
+                        "re_physical_relative_tolerance": RE_PHYSICAL_REL_TOL,
+                        "physical_model": reynolds_physics_provenance(),
+                    }
+                }
+                if candidate_name == "s2"
+                else {}
+            ),
         },
         "inference": {
             "device": str(device),
@@ -616,23 +914,25 @@ def main() -> None:
             r["case"]["sample_id"]: r["high_c_flags"] for r in rows if r["high_c_flags"]
         },
         "A": {
-            level: summarize(rows, frozen, "A", level) for level in ("07", "00", "09")
+            level: summarize(rows, frozen, "A", level, candidate_name)
+            for level in ("07", "00", "09")
         },
         "B": {
-            pair: summarize(rows, frozen, "B", pair)
+            pair: summarize(rows, frozen, "B", pair, candidate_name)
             for a, b in PAIRS
             for pair in (f"{a}_vs_{b}",)
         },
-        "speed_scaling": speed_scaling(rows),
+        "speed_scaling": speed_scaling(rows, candidate_name),
         "cases": rows,
         "wall_seconds": perf_counter() - start,
     }
     json_text = json.dumps(result, indent=2, allow_nan=False) + "\n"
-    md_text = markdown(result)
-    out = RUN / "eval_ood"
-    out.mkdir(exist_ok=True)
-    (out / "s1_ood_summary.json").write_text(json_text, encoding="utf-8")
-    (out / "s1_ood_summary.md").write_text(md_text, encoding="utf-8")
+    md_text = markdown(result, candidate_name)
+    out.mkdir(parents=True, exist_ok=True)
+    _assert_outputs_available(outputs, candidate_name)
+    for path, content in zip(outputs, (json_text, md_text), strict=True):
+        with path.open("x", encoding="utf-8") as handle:
+            handle.write(content)
     print(
         f"Complete: {result['coverage']}; {result['wall_seconds']:.2f} s; reports in {out}",
         flush=True,
