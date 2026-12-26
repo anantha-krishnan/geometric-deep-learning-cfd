@@ -5,18 +5,18 @@
 | Item | State |
 | --- | --- |
 | Project | New standalone research; not continuation of the old paper |
-| Execution status | STARTED; Stage 8A isolated **S1 + H3 (`s1_se2_h3_lvl07_seed43`)** COMPLETED -> **Major Breakthrough on Volume & High-AoA/High-Re, with isolated `|dCd|` Metric B & `low_re u_x` catch**; stopped at Stage 8A Gate (`test` untouched) |
-| Current stage | Stage 8A Gate -> Lock **S2 (Buckingham-Pi dimensionless scaling on top of S1+H3)** or diagnose `|dCd|` Metric B jump first |
-| Last completed action | Completed Stage 8A `s1_se2_h3_lvl07_seed43` (`109.3 min`, `2.41 GiB`, `best_val_loss=0.146400` [-50.6% vs H3], `reload_abs_diff=0.0`) and full `val` (`n=16`) + 33-case OOD screen: crushed volume Metric B on `33/33` OOD cases (`val 07v09` `-82.4%` to `0.0176`, `high_aoa vol C_p` `-88.7%`), cut `high_aoa` `vol u_x/u_y/C_p` by `-39%..-55%` (`10/10`) and `|dCl|` by `-44%` (`8/10`), cut `high_re |dCd|` by `-67%`, and brought `p` scaling to quadratic (`b_dim=2.06`); honestly flagged `|dCd|` Metric B regression (`30/33` vs H3) and remaining `low_re u_x` (`b_nd=-0.612`) (E023, D027) |
+| Execution status | STARTED; Stage 8A `|dCd|` X-ray & 66s `on_surface` probe COMPLETE (E024–E025, D029); `x_le`, polyline, and `on_surface y_h` shrinkage all ruled out — ready for isolated **S2 (Buckingham-Pi dimensionless physics)** on top of S1+H3 |
+| Current stage | Stage 8B Gate: Lock & run isolated **S2 (Buckingham-Pi dimensionless physics on top of S1+H3, `seed=43`)** |
+| Last completed action | Ran 66s zero-training `on_surface` `y_h`-invariance counterfactual on frozen `s1_se2_h3_lvl07_seed43` (`val n=16` + `high_aoa n=10`): `wall_ds_match_07` (`0.00082->0.00081`, `0.00523->0.00548`), `wall_ds_fixed_const` (`0.00072 / 0.00489`), and `zero_wall_weight` (`0.00082 / 0.00509`, increasing L8–L10 drift) ruled out `on_surface` `y_h` shrinkage as main driver; clear path to Stage 8B isolated S2 (E025, D029) |
 | Active jobs | None |
 | Research data downloads | Pilot (`180.67 MB`) + Stage 3 study (`264` files, `1.167 GB`) + exploratory OOD (`33` cases, `99` files, `481.0 MB`) at pinned rev `bd26bb81374b828cc35bc5b18a1bd5165148c9f3` |
-| Research implementation | Complete Stages 1-8A pipeline (`107/107` passing tests + `stage8a_evaluate_s1_ood.py` verified; Baseline, H1, H2, H3, S1 all backwards compatible) |
-| Experiments/checkpoints/results | Stage 4 baseline, Stage 5 (`val` & `test`), Stage 6 probes, Stage 7A H1, Stage 7B H2, Stage 7C H3 (`seed=43`), Stage 7D/7E error quant, Stage 8A S1+H3 (`artifacts/stage8_s1/s1_se2_h3_lvl07_seed43/{eval_val,eval_ood}/`; `test` strictly untouched) |
+| Research implementation | Complete Stages 1-8A pipeline + `stage8a_surface_feature_audit.py`, `stage8a_dcd_xray.py`, `stage8a_wall_arc_probe.py`, `test_stage8a_dcd_xray.py` (`111/111` passing tests) |
+| Experiments/checkpoints/results | Stage 4 baseline, Stage 5 (`val` & `test`), Stage 6 probes, Stage 7A–7E, Stage 8A S1+H3 (`eval_val/`, `eval_ood/`, `xray_dcd/`; `test` strictly untouched) |
 | Starting dataset | Multi-fidelity Airfoil (`psetinek/multi-fidelity-airfoil`, rev `bd26bb81374b828cc35bc5b18a1bd5165148c9f3`, ODbL) |
 | Split/levels/seeds | FROZEN (`configs/stage3_split_manifest.json` & `configs/stage3_eval_protocol.json`): triplet `("00", "07", "09")`, train `"07"`, fixed conditioning `0.7` (D010), `split_seed=202603`, `96/16/40` |
-| Blockers | Awaiting user decision at Stage 8A Gate (lock S2 dimensionless scaling on top of S1+H3 vs diagnose `|dCd|` Metric B jump vs pause/commit) |
-| Next exact action | User selects: (1) lock & run isolated **S2 (Buckingham-Pi dimensionless inputs/targets)** on top of S1+H3 (`seed=43`, `val` + 33 OOD screen) targeting `low_re u_x` (`b_nd=-0.612`), (2) fast zero-training `val`/OOD diagnostic on why `|dCd|` Metric B rose (`0.00025 -> 0.00082`) under S1+H3, or (3) pause to review & commit E019-E023 |
-| Approval boundary | Keep confirmatory `test` (`n=40`) strictly untouched until final candidate & multi-seed confirmation are locked |
+| Blockers | Awaiting user go-ahead to lock & launch Stage 8B isolated **S2 (Buckingham-Pi dimensionless inputs/targets on top of S1+H3, `seed=43`, `val` + 33 OOD screen)** |
+| Next exact action | Upon user go-ahead: implement & unit-test isolated **S2** (`log(Re)` input replacing `|u_in|`; dimensionless wind-frame targets `u_wind/U_inf`, `C_p = p/(0.5 U_inf^2)`, `c_f = wss_wind/(0.5 U_inf^2)`), train `s2_dimless_s1_h3_lvl07_seed43` (`10,000` steps, ~105 min), evaluate on `val` + 33 OOD, and STOP at Stage 8B Gate |
+| Approval boundary | Keep confirmatory `test` (`n=40`) strictly untouched until final candidate & multi-seed confirmation (`seeds 44, 45`) are locked |
 
 This table is a mutable summary, not a replacement for the append-only history.
 Update it after each material action and before ending a session.
@@ -1146,6 +1146,69 @@ Wait for `stage8a-s1-seed43` completion (~100 min), inspect `run_record.json` & 
 ### Next exact action
 
 Present Stage 8A (`S1+H3`) `val` + 33 OOD results to the user and choose Stage 8B: (1) fast (~2 min) zero-training diagnostic on why `|dCd|` Metric B rose (`0.00025 -> 0.00082`) under S1+H3 (testing `x_le` anchor shift vs `surf C_p` pressure-drag cancellation), (2) lock & run isolated **S2 (Buckingham-Pi dimensionless inputs/targets)** on top of S1+H3 (`seed=43`) targeting `low_re u_x` (`b_nd=-0.612`), or (3) pause to review & commit E019–E023.
+
+## 2026-12-26 17:15 +05:30 - E024: Stage 8A surgical `|dCd|` Metric B causal X-ray — `x_le` anchor & polyline geometry ruled out; non-local slice drift (`L8–L10`) proven as culprit
+
+**Type:** zero-training causal diagnostic X-ray (`val n=16`, `high_aoa n=10` & unflagged `n=6`, `controls n=6`, `low_re n=4`; zero `test` exposure, zero training).
+**Stage and linked decisions:** Stage 8A Gate X-ray (clean git baseline `9449599`); establishes D028.
+
+### Execution & verification
+
+- Created `scripts/stage8a_surface_feature_audit.py` (CPU, `4.88s`, exit `0`), `scripts/stage8a_dcd_xray.py` (CUDA `bf16`, `98.49s`, exact `0.0` tracing/self-injection parity across 36 cases, exit `0`), and `tests/test_stage8a_dcd_xray.py` (`4 passed`, exit `0`). All `ruff`, `ty`, and `pytest` checks exited `0`.
+- Artifacts: `artifacts/stage8_s1/s1_se2_h3_lvl07_seed43/xray_dcd/{surface_feature_audit.json, s1_dcd_xray.json, s1_dcd_xray_summary.md, dcd_force_arc_breakdown.png, dcd_counterfactuals_and_slices.png}`.
+
+### Key quantitative findings (`07_vs_09` case medians)
+
+1. **Force & Arc Decomposition (`Cd_p` dominates ~99%; `Cd_f <= 3.4e-5`):**
+   - On `high_aoa`, S1+H3 exhibits a **10/10 systematic positive pressure-drag drift** (`09 > 07` by `+0.00526` on `07_vs_09`, `+0.01355` on `00_vs_09`), split across **LE (`+0.00170`)** and **mid_upper (`+0.00220`)** despite cutting `mid_upper C_p RMSE` by `2.6x` (`0.0231 -> 0.0088`).
+2. **Two Suspects Cleanly RULED OUT:**
+   - **Polyline-geometry discretization:** Pure polyline-geometry contribution to `|dCd|` is tiny (`0.000088` on `val`, `0.000163` on `high_aoa`, matching CFD's `0.00009 / 0.00008`), vs. pure predicted-field drift (`0.000756` on `val`, `0.005355` on `high_aoa`).
+   - **`x_le` discrete anchor shift:** `||d_TE|| = 0.0` everywhere; `||d_LE||` median is `0.000` (`val`) and `4.91e-5` (`high_aoa`). Pinning `x_le` to `07` or `(0, 0)` left `|dCd|` Metric B unchanged (`val`: `0.000820 -> 0.000807 / 0.000826`; `high_aoa`: `0.005234 -> 0.005488 / 0.004840`). Surface-channel `07_vs_09` drift across all 17 normalized S1 channels is `<= 0.0015` RMSE even on `LE`.
+3. **PROVEN CULPRIT — Non-local Slice Drift (`E_slice_drift`) in `S1+H3` (`L8–L10`):**
+   - Replaying frozen `07` post-SDPA slices (`L0..L11`) into `00` and `09` on `S1+H3` eliminated **88.5% (`val`)** and **93.2% (`high_aoa`)** of `|dCd|` Metric B (and **95.1%** on `high_aoa 00_vs_09`):
+     - `val 07_vs_09`: `0.000820 -> 0.000105` (`E_slice_drift = 0.000705`, **`98.3%` slice squared share**, matching CFD floor `0.00010`).
+     - `high_aoa 07_vs_09`: `0.005234 -> 0.000385` (`E_slice_drift = 0.005198`, **`99.6%` slice squared share**, below CFD floor `0.00058`).
+     - `val 07_vs_09` `vol rel_l2` also dropped a further **-55.7%** (`0.0176 -> 0.0077`).
+   - **Mechanism inside Layers `0..11`:** In `S1+H3`, `L8` concentrates `99.1%` of tokens (`2,030.5 / 2,048`) into `S_nw` (`Kish` dips to `1,001` on `07`), where `07_vs_09` post-SDPA slice drift spikes to `0.0417` (`L8`), `0.0312` (`L9`), `0.0267` (`L10`) — ~2.5x higher than H3's `0.012–0.016` at `L8–L10` — likely amplified by `on_surface` node area weights `a_i * delta^-1` shrinking ~2.4x with wall cell height `y_h` from `07` to `09`.
+   - **Positive routing finding:** Unlike H3 (`S_wake = 0` everywhere), `S1+H3` organically developed wake-dominant slice tokens (`S_wake > 0` in `27/72` `controls`, `23/120` `high_aoa`, `15/48` `low_re` case-layers; e.g., `37` tokens at `L0` on `high_aoa`, `72–93` at `L2–L3` on `low_re`).
+
+### Decisions
+
+| ID | Decision | Rationale and alternatives | Scope / revisit condition |
+| --- | --- | --- | --- |
+| D028 | Do NOT waste a training run patching `x_le` anchors; present verified E024 X-ray to user to choose Stage 8B: (a) proceed directly to isolated **S2 (Buckingham-Pi dimensionless inputs/targets)** on top of S1+H3 targeting `low_re u_x` (`b_nd=-0.612`) and dimensionless target balance, OR (b) test a surface-node `y_h`-invariant quadrature adjustment for `on_surface` nodes (`L8–L10` `|dCd|` slice drift) | E024 disproved `x_le` pinning (`0%` effect) and polyline discretization (`<3%` effect), proving `|dCd|` Metric B (`0.00082` val, still 2.5x better than Baseline `0.00202`) comes from `L8–L10` slice drift. | Stage 8A X-ray closed; awaiting user Stage 8B choice |
+
+### Next exact action
+
+Stop and present E024 X-ray findings to the user to select Stage 8B: (1) lock & run isolated **S2 (Buckingham-Pi dimensionless physics)** on top of S1+H3 (`seed=43`, `val` + 33 OOD screen), or (2) investigate/fix `on_surface` `y_h` quadrature scaling in `L8–L10` first.
+
+## 2026-12-26 17:27 +05:30 - E025: 66s zero-training `on_surface` `y_h`-invariance counterfactual rules out strict wall-mass shrinkage
+
+**Type:** zero-training CUDA inference counterfactual (`val n=16` + `high_aoa n=10` & unflagged `n=6`; zero `test` exposure, zero training).
+**Stage and linked decisions:** Stage 8A Gate closure; establishes D029.
+
+### Execution & observed evidence (`scripts/stage8a_wall_arc_probe.py`, `66.22s`, `ruff`/`ty`/CUDA exit `0`)
+
+Artifacts: `artifacts/stage8_s1/s1_se2_h3_lvl07_seed43/xray_dcd/{wall_arc_probe.json, wall_arc_probe_summary.md}`.
+
+| Variant | `07_vs_09` `\|dCd\|` (`val / high_aoa / unflg`) | `00_vs_09` `\|dCd\|` (`val / high_aoa / unflg`) |
+| --- | --- | --- |
+| `native` | `.000820 / .005234 / .005399` | `.002744 / .013441 / .014808` |
+| `wall_ds_match_07` | `.000813 / .005484 / .005570` | `.002658 / .014738 / .016542` |
+| `wall_ds_fixed_const` (`0.0085`) | `.000721 / .004888 / .005060` | `.002551 / .013958 / .015386` |
+| `zero_wall_weight` | `.000817 / .005094 / .005094` | `.002622 / .014742 / .016490` |
+
+- **Interpretation:** Holding `on_surface == 1` mass `y_h`-invariant via boundary arc length (`ds_i`) had negligible impact (`<12%`), and zeroing wall weights *increased* L8–L10 slice drift in every cohort. Thus strict `on_surface` `y_h` shrinkage is ruled out; we do NOT spend a 110-min run on a wall-arc weight patch.
+
+### Decisions
+
+| ID | Decision | Rationale and alternatives | Scope / revisit condition |
+| --- | --- | --- | --- |
+| D029 | Close Stage 8A diagnostics (ruling out `x_le`, polyline, and `on_surface y_h` shrinkage) and recommend proceeding straight to **Stage 8B: isolated S2 (Buckingham-Pi dimensionless inputs & targets on top of S1+H3, `seed=43`, `val` + 33 OOD screen)** | S2 directly targets the last verified OOD flaw (`low_re u_x b_nd=-0.612`) and normalizes `u/U_inf`, `C_p`, `c_f` into balanced dimensionless units while keeping `test` (`n=40`) untouched. | Awaiting user go-ahead to launch Stage 8B isolated S2 |
+
+### Next exact action
+
+Upon user approval: implement, unit-test, and train **Stage 8B isolated S2 (`s2_dimless_s1_h3_lvl07_seed43`, `10,000` steps, `val` + 33 OOD screen, zero `test` access)** on top of S1+H3.
 
 ## Templates for future entries - not executed events
 
