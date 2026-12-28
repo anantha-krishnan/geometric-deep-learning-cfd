@@ -7,6 +7,7 @@ data. Slide/video figures under ``artifacts/video_presentation`` are not modifie
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 from pathlib import Path
 from typing import Any
@@ -26,10 +27,19 @@ ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / "artifacts"
 VIDEO = ART / "video_presentation"
 SLICES = VIDEO / "slice_diagnosis"
+FINEST = VIDEO / "level10_exploration"
 OUT = Path(__file__).resolve().parent / "figures"
 
 HERO = "01547"
 LEVELS = ("00", "07", "09")
+HERO_LEVELS = ("00", "07", "10")
+ROLES = {
+    "00": "Coarse mesh 00\n(inference only)",
+    "07": "Training mesh 07",
+    "10": "Finest mesh 10\n(inference only)",
+}
+TRAIN = "#b45309"
+UNSEEN = "#172536"
 MODELS = ("baseline", "h3", "s1", "s2")
 LABELS = {
     "cfd": "CFD",
@@ -114,10 +124,135 @@ def side_bar(fig, position, cmap, norm, label: str, extend: str) -> None:
     bar.set_label(label, fontsize=6.5, labelpad=2)
 
 
+def role_color(level: str) -> str:
+    return TRAIN if level == "07" else UNSEEN
+
+
+def hero_fields() -> dict[str, np.ndarray]:
+    """Merge the saved 00/07/09 hero telemetry with the level-10 inference."""
+    path = FINEST / "level10_fields.npz"
+    run = read_json(FINEST / "run.json")
+    if (
+        run["status"] != "completed"
+        or hashlib.sha256(path.read_bytes()).hexdigest() != run["fields_sha256"]
+    ):
+        raise ValueError("Level-10 fields do not match their completed run record")
+    with np.load(VIDEO / "all_targets" / "telemetry.npz", allow_pickle=False) as saved:
+        data = {
+            k: saved[k] for k in saved.files if k.startswith(HERO) or k == "grid_xy"
+        }
+    with np.load(path, allow_pickle=False) as fine:
+        np.testing.assert_allclose(fine["grid_xy"], data["grid_xy"], atol=1e-6)
+        data[f"{HERO}_10_coords"] = fine["coords"]
+        data[f"{HERO}_10_triangles"] = fine["triangles"]
+        for model in ("cfd", *MODELS):
+            key = f"{HERO}_10_{model}"
+            data[key + "_grid"] = fine[model + "_grid"]
+            data[key + "_mask"] = fine["grid_mask"]
+            data[key + "_surface"] = np.hstack(
+                (fine["surface_xy"], fine[model + "_surface"])
+            )
+    return data
+
+
+def mesh_sweep() -> None:
+    folder = ART / "level10_val"
+    summary = read_json(folder / "summary.json")
+    if summary["status"] != "completed" or len(summary["sample_ids"]) != 16:
+        raise ValueError("Incomplete level-10 validation evaluation")
+    levels = (*LEVELS, "10")
+    fig, axes = plt.subplots(
+        1, 4, figsize=(WIDE, 2.3), gridspec_kw={"width_ratios": (1, 1, 1, 1.05)}
+    )
+    keys = ("volume_weighted_rel_l2", "surface_weighted_rel_l2", "abs_err_cd_vs_of")
+    nodes: list[float] = []
+    for column, (model, marker) in enumerate(
+        zip(MODELS, ("s", "o", "D", "^"), strict=True)
+    ):
+        metrics = summary["models"][model]["metric_a"]
+        nodes = [metrics[lv]["val"]["n_nodes"]["median"] for lv in levels]
+        with (folder / f"{model}_metric_a.csv").open(
+            encoding="utf-8", newline=""
+        ) as handle:
+            drag = {
+                (r["sample_id"], r["level"]): float(r["cd_pred"])
+                for r in csv.DictReader(handle)
+            }
+        change = {
+            sid: 1e3 * (drag[sid, "10"] - drag[sid, "07"])
+            for sid in summary["sample_ids"]
+        }
+        offsets = np.linspace(-0.22, 0.22, len(change))
+        axes[3].scatter(
+            column + offsets, list(change.values()), s=7, color=COLORS[model], lw=0
+        )
+        axes[3].scatter(
+            column + offsets[list(change).index(HERO)],
+            change[HERO],
+            s=26,
+            fc="none",
+            ec="k",
+            lw=0.7,
+        )
+        print(f"  drag change {model}: {np.round(sorted(change.values()), 2)}")
+        for ax, key in zip(axes, keys, strict=False):
+            scale = 1e3 if key.startswith("abs") else 1.0
+            values = [scale * metrics[lv]["val"][key]["median"] for lv in levels]
+            print(f"  sweep {model} {key}: {np.round(values, 5)}")
+            ax.plot(
+                nodes,
+                values,
+                marker=marker,
+                ms=3.2,
+                color=COLORS[model],
+                label=LABELS[model],
+            )
+    names = (
+        "(a) Volume error",
+        "(b) Surface error",
+        r"(c) Drag error ($\times10^{-3}$)",
+    )
+    for ax, name in zip(axes, names, strict=False):
+        ax.set_xscale("log")
+        ax.minorticks_off()
+        ax.set_xlim(5.6e3, 2.5e5)
+        ax.axvspan(1.5e4, 2.22e4, color="#fde3c4", lw=0, zorder=0)
+        ax.set_xticks(
+            nodes,
+            [f"{lv}\n{n / 1e3:.0f}k" for lv, n in zip(levels, nodes, strict=True)],
+        )
+        ax.get_xticklabels()[1].set(color=TRAIN, fontweight="bold")
+        ax.set_ylim(0, ax.get_ylim()[1] * 1.22)
+        ax.text(
+            nodes[1],
+            0.975,
+            "training\nmesh",
+            transform=ax.get_xaxis_transform(),
+            ha="center",
+            va="top",
+            fontsize=5.8,
+            color=TRAIN,
+            fontweight="bold",
+        )
+        ax.set_xlabel("Inference mesh, nodes", labelpad=1)
+        ax.set_title(name)
+        ax.grid(axis="y", alpha=0.25, lw=0.4)
+    axes[3].axhline(0, color="k", lw=0.5)
+    axes[3].set_xticks(range(4), ["Base-\nline", "H3", "H3+\nS1", "H3+S1\n+S2"])
+    axes[3].set_xlabel("One dot per airfoil", labelpad=1)
+    axes[3].set_title(r"(d) $C_d$ change, 07 to 10 ($\times10^{-3}$)")
+    axes[3].grid(axis="y", alpha=0.25, lw=0.4)
+    axes[0].set_ylabel("Median error, 16 airfoils", labelpad=1)
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, frameon=False, ncol=4, loc="upper center")
+    fig.subplots_adjust(left=0.055, right=0.985, top=0.84, bottom=0.20, wspace=0.27)
+    save(fig, "mesh_sweep.png")
+
+
 def native_meshes(data) -> None:
-    fig, axes = plt.subplots(2, 3, figsize=(WIDE, 4.7))
+    fig, axes = plt.subplots(2, 3, figsize=(WIDE, 4.8))
     windows = ((-0.045, 0.19, -0.10, 0.10), (0.84, 1.24, -0.17, 0.17))
-    for col, level in enumerate(LEVELS):
+    for col, level in enumerate(HERO_LEVELS):
         coords = data[f"{HERO}_{level}_coords"]
         tri = data[f"{HERO}_{level}_triangles"]
         edges = np.unique(
@@ -136,13 +271,20 @@ def native_meshes(data) -> None:
             )
             ax = axes[row, col]
             ax.add_collection(
-                LineCollection(list(segments[keep]), colors="#24678a", linewidths=0.18)
+                LineCollection(
+                    list(segments[keep]),
+                    colors="#24678a",
+                    linewidths=0.07 if level == "10" else 0.18,
+                )
             )
             airfoil(ax, data[f"{HERO}_{level}_cfd_surface"])
             panel_axes(ax, bounds, left=col == 0, bottom=True)
-        axes[0, col].set_title(f"Mesh {level}: {len(coords):,} nodes")
+        role = ROLES[level].replace("\n", " ")
+        axes[0, col].set_title(
+            f"{role}\n{len(coords):,} nodes", color=role_color(level)
+        )
     fig.subplots_adjust(
-        left=0.08, right=0.995, top=0.955, bottom=0.075, wspace=0.06, hspace=0.16
+        left=0.08, right=0.995, top=0.935, bottom=0.075, wspace=0.06, hspace=0.16
     )
     save(fig, "native_meshes.png")
 
@@ -429,33 +571,35 @@ def tag_mean(ax, value: float) -> None:
 
 def pressure_hero(data, u_inf: float) -> None:
     xy, valid, roi, fields = masked_fields(
-        data, HERO, ("cfd", *MODELS), ("07", "09"), 2
+        data, HERO, ("cfd", *MODELS), ("07", "10"), 2
     )
     q = 0.5 * u_inf**2
     wall = data[f"{HERO}_07_cfd_surface"]
-    fig, axes = plt.subplots(2, 5, figsize=(WIDE, 2.2))
+    fig, axes = plt.subplots(3, 5, figsize=(WIDE, 3.05))
     err_norm, drift_norm = Normalize(0, 0.25), Normalize(0, 0.12)
     for col, model in enumerate(("cfd", *MODELS)):
-        ax = axes[0, col]
         is_cfd = model == "cfd"
-        error = np.abs(fields["07", model] - fields["07", "cfd"]) / q
+        axes[0, col].set_title("CFD" if is_cfd else LABELS[model])
+        for row, level in enumerate(("07", "10")):
+            ax = axes[row, col]
+            error = np.abs(fields[level, model] - fields[level, "cfd"]) / q
+            draw_field(
+                ax,
+                xy,
+                valid,
+                fields[level, "cfd"] / q if is_cfd else error,
+                "RdBu_r" if is_cfd else "inferno",
+                Normalize(-1.5, 1.0) if is_cfd else err_norm,
+                wall,
+                left=is_cfd,
+                bottom=False,
+            )
+            if not is_cfd:
+                tag_mean(ax, float(error[roi].mean()))
+                print(f"  hero p {model} mesh {level}: {error[roi].mean():.4f}")
+        drift = np.abs(fields["07", model] - fields["10", model]) / q
         draw_field(
-            ax,
-            xy,
-            valid,
-            fields["07", "cfd"] / q if is_cfd else error,
-            "RdBu_r" if is_cfd else "inferno",
-            Normalize(-1.5, 1.0) if is_cfd else err_norm,
-            wall,
-            left=is_cfd,
-            bottom=False,
-        )
-        ax.set_title("CFD ($C_p$, mesh 07)" if is_cfd else LABELS[model])
-        if not is_cfd:
-            tag_mean(ax, float(error[roi].mean()))
-        drift = np.abs(fields["07", model] - fields["09", model]) / q
-        draw_field(
-            axes[1, col],
+            axes[2, col],
             xy,
             valid,
             drift,
@@ -465,17 +609,17 @@ def pressure_hero(data, u_inf: float) -> None:
             left=is_cfd,
             bottom=True,
         )
-        tag_mean(axes[1, col], float(drift[roi].mean()))
-        print(
-            f"  hero p {model}: error {error[roi].mean():.4f}, "
-            f"07v09 drift {drift[roi].mean():.4f}"
-        )
+        tag_mean(axes[2, col], float(drift[roi].mean()))
+        print(f"  hero p {model} 07v10 drift: {drift[roi].mean():.4f}")
+    axes[0, 0].set_ylabel("Training 07\nerror", color=TRAIN)
+    axes[1, 0].set_ylabel("Finest 10\nerror", color=UNSEEN)
+    axes[2, 0].set_ylabel("Change\n07 to 10", color=UNSEEN)
     fig.subplots_adjust(
-        left=0.058, right=0.915, top=0.92, bottom=0.12, wspace=0.05, hspace=0.10
+        left=0.08, right=0.915, top=0.945, bottom=0.09, wspace=0.05, hspace=0.07
     )
     side_bar(
         fig,
-        [0.928, 0.555, 0.010, 0.34],
+        [0.928, 0.42, 0.010, 0.48],
         "inferno",
         err_norm,
         r"$|p-p_{\mathrm{CFD}}|/q$",
@@ -483,10 +627,10 @@ def pressure_hero(data, u_inf: float) -> None:
     )
     side_bar(
         fig,
-        [0.928, 0.145, 0.010, 0.34],
+        [0.928, 0.10, 0.010, 0.24],
         "inferno",
         drift_norm,
-        r"$|p_{07}-p_{09}|/q$",
+        r"$|p_{07}-p_{10}|/q$",
         "max",
     )
     save(fig, "pressure_accuracy_and_consistency.png")
@@ -494,21 +638,21 @@ def pressure_hero(data, u_inf: float) -> None:
 
 def field_grid(data, u_inf: float, channel: int, symbol: str, mode: str, name: str):
     models = ("cfd", *MODELS)
-    xy, valid, roi, fields = masked_fields(data, HERO, models, LEVELS, channel)
+    xy, valid, roi, fields = masked_fields(data, HERO, models, HERO_LEVELS, channel)
     fields = {key: value / u_inf for key, value in fields.items()}
-    reference = np.concatenate([fields[lv, "cfd"][roi] for lv in LEVELS])
+    reference = np.concatenate([fields[lv, "cfd"][roi] for lv in HERO_LEVELS])
     low, high = np.quantile(reference, (0.01, 0.99))
     ref_norm = Normalize(low, high)
     errors = {
         (lv, m): np.abs(fields[lv, m] - fields[lv, "cfd"])
-        for lv in LEVELS
+        for lv in HERO_LEVELS
         for m in MODELS
     }
     err_norm = Normalize(
         0, np.quantile(np.concatenate([e[roi] for e in errors.values()]), 0.98)
     )
     fig, axes = plt.subplots(3, 5, figsize=(WIDE, 3.05))
-    for row, level in enumerate(LEVELS):
+    for row, level in enumerate(HERO_LEVELS):
         wall = data[f"{HERO}_{level}_cfd_surface"]
         for col, model in enumerate(models):
             ax = axes[row, col]
@@ -525,12 +669,16 @@ def field_grid(data, u_inf: float, channel: int, symbol: str, mode: str, name: s
                 bottom=row == 2,
             )
             if is_error:
-                tag_mean(ax, float(errors[level, model][roi].mean()))
+                mean = float(errors[level, model][roi].mean())
+                tag_mean(ax, mean)
+                print(f"  {name} {level} {model}: {mean:.4f}")
             if row == 0:
                 ax.set_title(LABELS[model])
-        axes[row, 0].set_ylabel(f"Mesh {level}\n$y/c$", labelpad=1)
+        axes[row, 0].set_ylabel(
+            ROLES[level], labelpad=2, fontsize=6.2, color=role_color(level)
+        )
     fig.subplots_adjust(
-        left=0.075, right=0.915, top=0.945, bottom=0.09, wspace=0.05, hspace=0.07
+        left=0.08, right=0.915, top=0.945, bottom=0.09, wspace=0.05, hspace=0.07
     )
     if mode == "errors":
         side_bar(
@@ -707,7 +855,7 @@ def wall_shear(data, u_inf: float) -> None:
     edges = np.linspace(0, 1, 41)
     fig, axes = plt.subplots(2, 3, figsize=(WIDE, 2.75), sharex=True, sharey="row")
     for row, (channel, symbol) in enumerate(((5, "x"), (6, "y"))):
-        for col, level in enumerate(LEVELS):
+        for col, level in enumerate(HERO_LEVELS):
             ax = axes[row, col]
             cfd = data[f"{HERO}_{level}_cfd_surface"]
             which = np.clip(np.digitize(cfd[:, 0], edges) - 1, 0, 39)
@@ -725,7 +873,7 @@ def wall_shear(data, u_inf: float) -> None:
             ax.set_yscale("log")
             ax.grid(alpha=0.25, lw=0.4)
             if row == 0:
-                ax.set_title(f"Mesh {level}")
+                ax.set_title(ROLES[level].replace("\n", " "), color=role_color(level))
             else:
                 ax.set_xlabel("$x/c$", labelpad=1)
         axes[row, 0].set_ylabel(
@@ -752,15 +900,16 @@ def main() -> None:
     info = read_json(VIDEO / "telemetry" / "telemetry.json")
     u_inf = float(info["hero"]["u_inf"])
     with np.load(VIDEO / "telemetry" / "telemetry.npz", allow_pickle=False) as data:
-        native_meshes(data)
-        pressure_hero(data, u_inf)
         surface_drag(data, info)
         ood_cases(data, info)
-    with np.load(VIDEO / "all_targets" / "telemetry.npz", allow_pickle=False) as data:
-        field_grid(data, u_inf, 0, "$u_x$", "fields", "ux_fields.png")
-        field_grid(data, u_inf, 0, "$u_x$", "errors", "ux_errors.png")
-        field_grid(data, u_inf, 1, "$u_y$", "errors", "uy_errors.png")
-        wall_shear(data, u_inf)
+    hero = hero_fields()
+    mesh_sweep()
+    native_meshes(hero)
+    pressure_hero(hero, u_inf)
+    field_grid(hero, u_inf, 0, "$u_x$", "fields", "ux_fields.png")
+    field_grid(hero, u_inf, 0, "$u_x$", "errors", "ux_errors.png")
+    field_grid(hero, u_inf, 1, "$u_y$", "errors", "uy_errors.png")
+    wall_shear(hero, u_inf)
 
 
 if __name__ == "__main__":
