@@ -29,6 +29,9 @@ CHANNELS = ("u_x", "u_y", "p", "wss_x", "wss_y")
 FIDELITY = 0.7
 SHARD_SIZE = 20
 N_CASES = 1627
+FP32_REFERENCE_PATH = (
+    Path(__file__).resolve().parents[1] / "configs" / "kaggle_pilot_fp32_reference.json"
+)
 
 
 def json_text(data: Any) -> str:
@@ -576,6 +579,8 @@ def export_results(
     }
     with atomic_zip(path) as archive:
         archive.writestr("summary.json", json_text(summary))
+        if manifest["precision"] == "fp32":
+            archive.write(FP32_REFERENCE_PATH, "pilot_reference_fp32.json")
         archive.writestr(
             "README.txt",
             "Descriptive frozen-model sweep, not an independent test. "
@@ -587,7 +592,9 @@ def export_results(
             "the exact reference HDF5. Arrays are native-node lab-frame outputs in "
             "[u_x,u_y,p,wss_x,wss_y] order (kinematic pressure/shear).\n"
             "The two example case ZIPs also include their CFD and mesh arrays.\n"
-            "Example plots are descriptive previews; compare both models on identical meshes.\n",
+            "Example plots are descriptive previews; compare both models on identical meshes.\n"
+            "FP32 inference is a separate precision protocol from the paper's BF16; "
+            "do not merge results without reporting the precision change.\n",
         )
         for name, rows in {
             "metric_a": accuracy,
@@ -659,8 +666,45 @@ def export_results(
 
 
 def check_pilot(found: dict[str, tuple[Path, dict]], bundle: Path) -> None:
-    expected = json.loads((bundle / "pilot_reference.json").read_text(encoding="utf-8"))
-    rows = found["01547"][1]["receipt"]["accuracy"]
+    receipt = found["01547"][1]["receipt"]
+    precision = receipt["runtime"]["precision"]
+    if precision == "bf16":
+        expected = json.loads(
+            (bundle / "pilot_reference.json").read_text(encoding="utf-8")
+        )
+        reference_label = "BF16 paper"
+    elif precision == "fp32":
+        from data.download import HF_DATASET_REVISION
+
+        reference = json.loads(FP32_REFERENCE_PATH.read_text(encoding="utf-8"))
+        manifest = json.loads((bundle / "bundle.json").read_text(encoding="utf-8"))
+        if (
+            reference["precision"] != precision
+            or reference["conditioning"] != FIDELITY
+            or reference["sample_id"] != receipt["case"]["sample_id"]
+            or reference["dataset_revision"] != HF_DATASET_REVISION
+            or reference["source_commit"] != manifest["source_commit"]
+            or any(
+                reference["checkpoint_sha256"][model]
+                != manifest["sha256"][f"{model}/best_checkpoint.pt"]
+                for model in MODELS
+            )
+            or any(
+                reference["meshes"][level][key] != receipt["meshes"][level][key]
+                for level in LEVELS
+                for key in ("sha256", "bytes", "n_nodes")
+            )
+        ):
+            raise ValueError("FP32 pilot reference provenance does not match the run.")
+        expected = reference["models"]
+        reference_label = "FP32 reference"
+    else:
+        raise ValueError(f"Unknown pilot precision: {precision!r}")
+    rows = receipt["accuracy"]
+    if len(rows) != len(MODELS) * len(LEVELS) or {
+        (row["model"], row["level"]) for row in rows
+    } != {(model, level) for model in MODELS for level in LEVELS}:
+        raise ValueError("Pilot does not contain every model and mesh level.")
     for r in rows:
         ref = expected[r["model"]][r["level"]]
         for key, atol, rtol in (
@@ -672,7 +716,8 @@ def check_pilot(found: dict[str, tuple[Path, dict]], bundle: Path) -> None:
             if not math.isclose(r[key], ref[key], abs_tol=atol, rel_tol=rtol):
                 raise ValueError(
                     f"Pilot parity: {r['model']}/{r['level']} {key}: "
-                    f"{r[key]:.6g} vs paper {ref[key]:.6g} (atol={atol}, rtol={rtol})"
+                    f"{r[key]:.6g} vs {reference_label} {ref[key]:.6g} "
+                    f"(atol={atol}, rtol={rtol})"
                 )
 
 
@@ -831,7 +876,8 @@ def run(
             )
         check_pilot(found, bundle)
         print(
-            "Pilot matched the saved 01547 paper metrics within tolerance.", flush=True
+            "Pilot matched the precision-specific 01547 reference within tolerance.",
+            flush=True,
         )
     result = export_results(output, found, inventory, protocol, failures)
     print(

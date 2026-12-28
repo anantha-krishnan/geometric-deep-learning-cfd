@@ -1,0 +1,76 @@
+{
+  "sample_id": "01547",
+  "precision": "fp32",
+  "conditioning": 0.7,
+  "dataset_revision": "bd26bb81374b828cc35bc5b18a1bd5165148c9f3",
+  "source_commit": "9c02e3b84fbcaf413235d176ecf5caf2b95b8008",
+  "environment": {
+    "gpu": "NVIDIA RTX PRO 4000 Blackwell Generation Laptop GPU",
+    "torch": "2.14.1+cu130",
+    "cuda": "13.0",
+    "matmul_precision": "highest"
+  },
+  "checkpoint_sha256": {
+    "baseline": "9113533edc2dc8d0be0c68a94981c23659e05e2129e88db566adb98385b6089c",
+    "final": "4fc89e7eb03d5ff1b819f5e275a2505cbfc7137a8201d3801b13e3c54291943f"
+  },
+  "meshes": {
+    "00": {
+      "sha256": "0351677a4894b101be9456de211701d3dacd97689e892adcb48b3582c51d8272",
+      "bytes": 1494512,
+      "n_nodes": 7710
+    },
+    "07": {
+      "sha256": "698d0a8b83291c66a9cf4878c3fef156528b2c5a57a54e977390decb8c955470",
+      "bytes": 3513200,
+      "n_nodes": 18244
+    },
+    "10": {
+      "sha256": "2b793ad95f64b7a7657f573bc5b28335489762e2be019ec05f07279ff246f011",
+      "bytes": 35052440,
+      "n_nodes": 182578
+    }
+  },
+  "models": {
+    "baseline": {
+      "00": {
+        "volume_weighted_rel_l2": 0.27494861059829806,
+        "surface_weighted_rel_l2": 0.031522223080545274,
+        "cd_pred": 0.012520205421548351,
+        "cl_pred": 1.1510652195303008
+      },
+      "07": {
+        "volume_weighted_rel_l2": 0.292314432863888,
+        "surface_weighted_rel_l2": 0.0365718440287848,
+        "cd_pred": 0.004640955987711762,
+        "cl_pred": 1.129608661102543
+      },
+      "10": {
+        "volume_weighted_rel_l2": 0.41329438960841863,
+        "surface_weighted_rel_l2": 0.0805828056414849,
+        "cd_pred": -0.0016457857494750153,
+        "cl_pred": 1.101876762107283
+      }
+    },
+    "final": {
+      "00": {
+        "volume_weighted_rel_l2": 0.13929748031523567,
+        "surface_weighted_rel_l2": 0.04408698375050702,
+        "cd_pred": 0.002091619297986143,
+        "cl_pred": 1.1115865812822063
+      },
+      "07": {
+        "volume_weighted_rel_l2": 0.11765138905564956,
+        "surface_weighted_rel_l2": 0.030725270462882454,
+        "cd_pred": 0.007518897122848887,
+        "cl_pred": 1.1198217136534543
+      },
+      "10": {
+        "volume_weighted_rel_l2": 0.10106210641141157,
+        "surface_weighted_rel_l2": 0.03463646851641436,
+        "cd_pred": 0.01230214165722183,
+        "cl_pred": 1.1244298787739662
+      }
+    }
+  }
+}
