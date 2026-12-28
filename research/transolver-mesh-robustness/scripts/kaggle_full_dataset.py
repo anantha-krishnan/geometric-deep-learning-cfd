@@ -211,10 +211,16 @@ def evaluate_case(
     with atomic_zip(out) as archive:
         for level in LEVELS:
             sample, sha, nbytes = mesh_loader(sid, level)
-            if (sample.sample_id, sample.fidelity_id) != (sid, level) or len(
-                sample.coords
-            ) != case["mesh_nodes"][level]:
-                raise ValueError(f"HDF5 identity or node count mismatch: {sid}/{level}")
+            if (sample.sample_id, sample.fidelity_id) != (sid, level):
+                raise ValueError(
+                    f"HDF5 identity mismatch at {sid}/{level}: "
+                    f"got {sample.sample_id}/{sample.fidelity_id}"
+                )
+            if len(sample.coords) != case["mesh_nodes"][level]:
+                raise ValueError(
+                    f"HDF5 node-count mismatch at {sid}/{level}: "
+                    f"got {len(sample.coords)}, expected {case['mesh_nodes'][level]}"
+                )
             validate_sample_reynolds(
                 sample, expected_reynolds=case["reynolds"], expected_u_inf=case["u_inf"]
             )
@@ -757,7 +763,7 @@ def run(
         with TemporaryDirectory(prefix="airfoil_mesh_") as meshes:
 
             def mesh_loader(sid: str, level: str):
-                path = Path(meshes) / f"{sid}_{level}.h5"
+                path = Path(meshes) / sid / f"{level}.h5"
                 try:
                     sha, size = download_file(f"{sid}/{level}.h5", path)
                     if file_sha256_and_size(path) != (sha, size):
