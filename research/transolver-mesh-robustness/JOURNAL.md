@@ -9,6 +9,7 @@
 | Current stage | Stage 8B Audit Complete -> Ready for user final candidate freeze (`S2` vs `S1+H3`) before multi-seed confirmation (`seeds 44, 45`) & single confirmatory `test` (`n=40`) |
 | Last completed action | Completed read-only S2 code/precision/loss-scale audit (`commit 7ad9b83`, 0 bugs, `eps/sum <= 2.3e-5`, `bf16` floor `1.7e-5`) and CUDA `|dCd|` X-ray (`val n=16` + `high_aoa n=10`, `38.19s`, zero `test` access): proved S2 cut `|err_Cd_p|` & `C_p RMSE` on ALL 4 arcs (`-33%..-72%`), improved clean `val n=13` `07` `|dCd|` (`0.00329->0.00260`), and improved `high_aoa` mean `|dCd|` (`-0.00100`); S1+H3's lower `val 07` median came from 3.9x larger lucky opposite-sign arc cancellation (`0.00299` vs `0.00077`) (E034, D031) |
 | Active jobs | None |
+| Manuscript | Draft in `paper/main.tex` with figures and `overleaf_upload.zip` (E035); not yet compiled, author details pending |
 | Research data downloads | Pilot (`180.67 MB`) + Stage 3 study (`264` files, `1.167 GB`) + exploratory OOD (`33` cases, `99` files, `481.0 MB`) at pinned rev `bd26bb81374b828cc35bc5b18a1bd5165148c9f3` |
 | Research implementation | Complete Stages 1-8B pipeline + `scripts/stage8b_dcd_xray.py` (`ruff`/`ty` exit `0`, 122+ passing tests) |
 | Experiments/checkpoints/results | Stage 4 baseline, Stage 5 (`val` & historical `test`), Stage 6 probes, Stage 7A–7E, Stage 8A S1+H3, Stage 8B S2 (`best_val_loss=0.12755`, `xray_dcd/` complete); E008 baseline test evaluation and E026 metadata/summary exposure remain disclosed |
@@ -1650,6 +1651,18 @@ Artifacts: `artifacts/stage8b_s2/s2_dimless_s1_h3_lvl07_seed43/xray_dcd/{s2_dcd_
 ### Next exact action
 
 Present E034 audit & X-ray findings to the user and obtain approval to freeze **S2 (`Dimless + S1 + H3`)** and proceed to multi-seed confirmation (`seeds 44, 45` on `val`, `~3.5 h`) followed by the single confirmatory `test` (`n=40`) evaluation and Stage 9 final report.
+
+## 2026-12-27 - E035: IEEE manuscript draft and print-size paper figures (documentation only)
+
+**Type:** write-up from existing evidence; no training, inference, HDF5 or test-data access.
+**Scope:** user-requested LaTeX write-up for compilation in Overleaf. No LaTeX compiler was installed, so the PDF has NOT been compiled or visually checked.
+
+- Added `paper/main.tex`, `paper/make_figures.py`, 13 white-background figures in `paper/figures/` and `paper/overleaf_upload.zip`. The dark slide/video figures are unchanged. The three slice X-rays replace `04_slice_diagnosis.png` in the paper.
+- Figures were rendered from saved captures/telemetry with `uv run --no-sync python research\transolver-mesh-robustness\paper\make_figures.py`; `ruff check`, `ruff format` and `ty check` exited `0`.
+- Static checks passed (braces, environments, labels, citations, figure files). Of 179 cells in the validation and OOD tables, 178 matched the source JSONs; the remaining one (baseline `07_vs_09` volume, `0.16965`) was corrected from `0.1697` to `0.1696`.
+- **Corrections to the supplied draft text:** the OOD cohorts are `thick n=8` with no `cambered` cohort, and six cases are CFD-flagged; the split is not leakage-free (three `val` aliases, E019); the metadata wall-shear anomaly is an error metric, not a force; S2 failed the D030 guardrail (E033); wall shear does not improve uniformly.
+- **Context added from saved results:** baseline `vol u_x` slope was already near zero (`b_nd=-0.076`), so the `-0.612` removed by S2 arose with H3/S1. Alias-free `val n=13` `07 |dCd|` medians are baseline `0.001428`, H3 `0.001567`, S1+H3 `0.003288`, S2 `0.002601`; the E034 `-20.9%` holds against S1+H3 only. All-case means are `0.006468 / 0.004716 / 0.003215 / 0.004308`. H3 has the lowest `07_vs_09 |dCd|` on `val` and in all five OOD cohorts.
+- **Next exact action:** user completes author details, compiles in Overleaf and checks layout. The candidate-freeze decision and approval boundary from E034 are unchanged.
 
 ## Templates for future entries - not executed events
 
