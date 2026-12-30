@@ -161,41 +161,13 @@ def mesh_sweep() -> None:
     if summary["status"] != "completed" or len(summary["sample_ids"]) != 16:
         raise ValueError("Incomplete level-10 validation evaluation")
     levels = (*LEVELS, "10")
-    fig, axes = plt.subplots(
-        1, 4, figsize=(WIDE, 2.3), gridspec_kw={"width_ratios": (1, 1, 1, 1.05)}
-    )
+    fig, axes = plt.subplots(1, 3, figsize=(WIDE, 2.3))
     keys = ("volume_weighted_rel_l2", "surface_weighted_rel_l2", "abs_err_cd_vs_of")
     nodes: list[float] = []
-    for column, (model, marker) in enumerate(
-        zip(MODELS, ("s", "o", "D", "^"), strict=True)
-    ):
+    for model, marker in zip(MODELS, ("s", "o", "D", "^"), strict=True):
         metrics = summary["models"][model]["metric_a"]
         nodes = [metrics[lv]["val"]["n_nodes"]["median"] for lv in levels]
-        with (folder / f"{model}_metric_a.csv").open(
-            encoding="utf-8", newline=""
-        ) as handle:
-            drag = {
-                (r["sample_id"], r["level"]): float(r["cd_pred"])
-                for r in csv.DictReader(handle)
-            }
-        change = {
-            sid: 1e3 * (drag[sid, "10"] - drag[sid, "07"])
-            for sid in summary["sample_ids"]
-        }
-        offsets = np.linspace(-0.22, 0.22, len(change))
-        axes[3].scatter(
-            column + offsets, list(change.values()), s=7, color=COLORS[model], lw=0
-        )
-        axes[3].scatter(
-            column + offsets[list(change).index(HERO)],
-            change[HERO],
-            s=26,
-            fc="none",
-            ec="k",
-            lw=0.7,
-        )
-        print(f"  drag change {model}: {np.round(sorted(change.values()), 2)}")
-        for ax, key in zip(axes, keys, strict=False):
+        for ax, key in zip(axes, keys, strict=True):
             scale = 1e3 if key.startswith("abs") else 1.0
             values = [scale * metrics[lv]["val"][key]["median"] for lv in levels]
             print(f"  sweep {model} {key}: {np.round(values, 5)}")
@@ -212,7 +184,7 @@ def mesh_sweep() -> None:
         "(b) Surface error",
         r"(c) Drag error ($\times10^{-3}$)",
     )
-    for ax, name in zip(axes, names, strict=False):
+    for ax, name in zip(axes, names, strict=True):
         ax.set_xscale("log")
         ax.minorticks_off()
         ax.set_xlim(5.6e3, 2.5e5)
@@ -234,18 +206,13 @@ def mesh_sweep() -> None:
             color=TRAIN,
             fontweight="bold",
         )
-        ax.set_xlabel("Inference mesh, nodes", labelpad=1)
+        ax.set_xlabel("Inference mesh level and node count", labelpad=1)
         ax.set_title(name)
         ax.grid(axis="y", alpha=0.25, lw=0.4)
-    axes[3].axhline(0, color="k", lw=0.5)
-    axes[3].set_xticks(range(4), ["Base-\nline", "H3", "H3+\nS1", "H3+S1\n+S2"])
-    axes[3].set_xlabel("One dot per airfoil", labelpad=1)
-    axes[3].set_title(r"(d) $C_d$ change, 07 to 10 ($\times10^{-3}$)")
-    axes[3].grid(axis="y", alpha=0.25, lw=0.4)
     axes[0].set_ylabel("Median error, 16 airfoils", labelpad=1)
     handles, labels = axes[0].get_legend_handles_labels()
     fig.legend(handles, labels, frameon=False, ncol=4, loc="upper center")
-    fig.subplots_adjust(left=0.055, right=0.985, top=0.84, bottom=0.20, wspace=0.27)
+    fig.subplots_adjust(left=0.06, right=0.995, top=0.84, bottom=0.20, wspace=0.22)
     save(fig, "mesh_sweep.png")
 
 

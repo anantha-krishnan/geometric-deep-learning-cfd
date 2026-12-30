@@ -161,7 +161,7 @@ The baseline is $\mu_i=1$. If $\mu_i$ is proportional to cell area times a smoot
 \subsection{Two Informative Failures}
 \textbf{Raw area (\Hone, $\mu_i=a_i$).} This is the direct physical choice, and it does what it should at the input: median first-layer slice drift between \texttt{00} and \texttt{07} falls from $0.172$ to $0.015$. Validation loss nevertheless rises by $54\%$, to $0.446$. Nodal areas on mesh \texttt{07} span a factor of $1.4\times10^{8}$, so near-wall nodes carry almost no weight. Deeper layers then sharpen their assignments until each slice rests on a few nodes. The median layer-6 support drops to $6.8$, $13.5$ and $23.6$ effective nodes on levels \texttt{00}, \texttt{07} and \texttt{09}, compared with $4{,}840$, $10{,}962$ and $31{,}206$ for the baseline.
 
-Figures~\ref{fig:typical_slice_collapse}--\ref{fig:depth_diagnosis} show this on one airfoil. In a typical layer-6 slice, five nodes upstream of the airfoil carry $92.1\%$ of the pooling mass, while the baseline needs $11{,}287$ nodes to reach $90\%$ (Fig.~\ref{fig:typical_slice_collapse}). Near-wall mass is $0.6\%$ in the first layer and never exceeds $5\%$ (Figs.~\ref{fig:layer_pooling} and~\ref{fig:depth_diagnosis}b). With so few nodes per slice, a small change in node positions changes the token. Slice drift is lower than the baseline's at layer~0 but reaches $1.44$ at layer~4 and stays between $0.66$ and $1.17$ from layer~5 onward (Fig.~\ref{fig:depth_diagnosis}c). Masking the outer fringe of the domain at inference does not repair the model.
+Figures~\ref{fig:typical_slice_collapse} and~\ref{fig:layer_pooling} show this on one airfoil. In a typical layer-6 slice, five nodes upstream of the airfoil carry $92.1\%$ of the pooling mass, while the baseline needs $11{,}287$ nodes to reach $90\%$ (Fig.~\ref{fig:typical_slice_collapse}). Near-wall mass is $0.6\%$ in the first layer and never exceeds $5\%$ at any depth (Fig.~\ref{fig:layer_pooling} shows three of the layers). With so few nodes per slice, a small change in node positions changes the token. On this airfoil, slice drift between meshes \texttt{00} and \texttt{07} is lower than the baseline's in the first layer only. In every later layer it is higher, by up to a factor of six. Masking the outer fringe of the domain at inference does not repair the model.
 
 \textbf{Lower Fourier scale (\Htwo, scale $250$).} With unweighted pooling, a lower encoding frequency reduces volume inconsistency by $24$--$26\%$, which confirms the aliasing contribution. The shortest streamwise wavelength becomes $0.089c$, too long for the leading edge: drag error on \texttt{07} rises by $19\%$ and drag inconsistency by $88$--$115\%$.
 
@@ -179,22 +179,31 @@ Figures~\ref{fig:typical_slice_collapse}--\ref{fig:depth_diagnosis} show this on
   \label{fig:layer_pooling}
 \end{figure*}
 
-\begin{figure*}[t]
-  \centering
-  \includegraphics[width=\textwidth]{layer_depth_3panel_diagnosis_light.png}
-  \caption{Diagnosis through depth on airfoil \texttt{01547}. (a)~Median effective nodes per slice and (b)~near-wall share of pooling mass, both on mesh \texttt{07}; (c)~relative change of the attention output tokens between meshes \texttt{00} and \texttt{07}. \Hone{} improves on the baseline only at layer~0. \Hthree{} stays below $0.07$ in~(c) at every layer.}
-  \label{fig:depth_diagnosis}
-\end{figure*}
-
 \subsection{Wall-Distance-Compensated Quadrature (\Hthree)}
 The two results set the requirements: the measure must remain linear in cell area, to be consistent under refinement, but must not span eight orders of magnitude. We compared $21$ candidate measures by dynamic range and first-layer drift on the frozen baseline and selected
 \begin{equation}
   \mu_i = \frac{a_i}{\sdf_i + \delta}, \qquad \delta = 10^{-4},
   \label{eq:h3_measure}
 \end{equation}
-normalized to unit sum on each mesh. Cell area shrinks toward the wall, and dividing by wall distance compensates for this. The dynamic range falls by a factor of about $20{,}000$, near-wall nodes receive $38\%$ of the total measure, and first-layer drift on the frozen baseline falls from $0.186$ to $0.039$. Alternatives that are nonlinear in area ($a_i^{0.25}$) or that balance fixed regions reduced drift much less. The change adds no parameters.
+normalized to unit sum on each mesh. Cell area shrinks toward the wall, and dividing by wall distance compensates for this.
 
-After training, volume error is nearly the same on all four meshes ($0.292$, $0.295$, $0.297$ and $0.298$ from coarsest to finest). Between \texttt{07} and \texttt{10}, inconsistency falls by $54\%$ in volume, $81\%$ on the surface, $93\%$ in $\dCl$ and $90\%$ in $\dCd$. The remaining drag inconsistency ($0.00028$) is about twice the CFD floor. Repeating the frozen-slice experiment on \Hthree{} shows that slice pooling now accounts for only about $1\%$ of the squared volume drift; the rest is pointwise.
+\textbf{Why this takes the mesh out of the tokens.} Let $\rho(\mathbf{x})$ be the node density, the number of mesh nodes per unit area. A sum over nodes approximates an integral in which every location is weighted by this density:
+\begin{equation}
+  \sum_i \mu_i\, w_{ig}\, \mathbf{h}_i \;\approx\; \int_\Omega \mu(\mathbf{x})\,\rho(\mathbf{x})\; w_g(\mathbf{x})\,\mathbf{h}(\mathbf{x})\, d\mathbf{x} .
+  \label{eq:density}
+\end{equation}
+In the baseline, $\mu=1$ and $\rho$ remains in the integral. A region with more nodes gets more votes, so refining the mesh changes the token even though the flow is the same. Cell area is the inverse of node density, $a\approx1/\rho$. With \eqref{eq:h3_measure}, the product becomes
+\begin{equation}
+  \mu\,\rho \;\propto\; \frac{1}{\sdf+\delta} ,
+  \label{eq:density_cancels}
+\end{equation}
+which depends on the position in the flow but not on the mesh. \Hone{} also removes $\rho$, but it weights all areas equally, so the thin near-wall region almost vanishes. \Hthree{} removes $\rho$ and keeps the emphasis on the wall.
+
+This carries through the whole network, because slice pooling is the only step in which nodes interact. All other operations act on one node or on the tokens. If the tokens agree on two meshes, each location enters the next layer with the same features, and the argument repeats. The independence is approximate, since a finite sum only approximates the integral, and it does not cover errors that arise at single nodes, such as the aliasing of the coordinate encoding.
+
+\textbf{Effect.} The dynamic range falls by a factor of about $20{,}000$, near-wall nodes receive $38\%$ of the total measure, and first-layer drift on the frozen baseline falls from $0.186$ to $0.039$. Alternatives that are nonlinear in area ($a_i^{0.25}$) or that balance fixed regions reduced drift much less. The change adds no parameters.
+
+After training, volume error is nearly the same on all four meshes ($0.292$, $0.295$, $0.297$ and $0.298$ from coarsest to finest). Between \texttt{07} and \texttt{10}, inconsistency falls by $54\%$ in volume, $81\%$ on the surface, $93\%$ in $\dCl$ and $90\%$ in $\dCd$. The remaining drag inconsistency ($0.00028$) is about twice the CFD floor. Repeating the frozen-slice experiment on \Hthree{} shows that slice pooling now accounts for only about $1\%$ of the squared volume drift; the rest is pointwise. On airfoil \texttt{01547}, where \Hone{} failed in the deeper layers, the slice drift of \Hthree{} is at least four times lower than the baseline's in every layer.
 
 \Hthree{} improves consistency, not single-mesh accuracy. Its validation loss is $2.7\%$ higher than the baseline's, and surface error on \texttt{07} rises from $0.055$ to $0.065$, exceeding our $10\%$ regression limit. Figure~\ref{fig:pressure} shows the same pattern on one airfoil: on the training mesh, pressure error is $15\%$ higher than the baseline's, but the change in pressure between meshes \texttt{07} and \texttt{10} is $76\%$ smaller. On the finest mesh, \Hthree{} is therefore the more accurate of the two.
 
@@ -212,14 +221,35 @@ After training, volume error is nearly the same on all four meshes ($0.292$, $0.
 On the exploratory suite, \Hthree{} is weakest at high incidence, with $1.8$ to $7.7$ times the \texttt{controls} error in fields and lift. High $\Rey$ is second ($5\times$ in drag error) and low $\Rey$ third ($1.6\times$ in $u_x$). These errors are far larger than the CFD differences between \texttt{07} and \texttt{09}, so they are model errors. High-incidence cases are the hardest for both the baseline and \Hthree, which points to the lab-frame description of the flow. In addition, none of the $2{,}048$ slices of \Hthree{} is dominated by wake nodes at any layer.
 
 \subsection{Setup-Relative Features (\texttt{S1})}
-\texttt{S1} removes the Fourier embedding and the lab-frame inputs. Each node is described by $17$ quantities that do not change when airfoil and freestream are rotated or translated together:
-\begin{itemize}
-  \item wind-aligned coordinates relative to the leading edge;
-  \item log-stretched distances to the leading edge, trailing edge and wall, $\log(1+d/\epsilon)$ with $\epsilon=0.01$, $0.01$ and $10^{-4}$;
-  \item wind-aligned unit directions from the leading edge, the trailing edge and the closest wall point;
-  \item wind-aligned surface normal and chord direction;
-  \item freestream speed and a surface flag.
-\end{itemize}
+The baseline and \Hthree{} receive eight inputs per node in the lab frame: position, freestream velocity, wall distance, wall normal and a surface flag. \texttt{S1} removes the lab-frame inputs and the Fourier embedding of the position. Each node is instead described by the $17$ quantities in Table~\ref{tab:inputs}, which do not change when airfoil and freestream are rotated or translated together.
+
+\begin{table}[t]
+  \centering
+  \caption{Inputs per Node of \HS{} and \HSS}
+  \label{tab:inputs}
+  \setlength{\tabcolsep}{4pt}
+  \renewcommand{\arraystretch}{1.25}
+  \begin{tabular}{@{}llc@{}}
+    \toprule
+    Group & Definition & Count \\
+    \midrule
+    Position from LE & $\mathbf{P}(\mathbf{x}-\mathbf{x}_{\mathrm{LE}})$ & 2 \\
+    Log distances    & $\log(1+r_{\mathrm{LE}}/0.01)$,\; $\log(1+r_{\mathrm{TE}}/0.01)$, & \\
+                     & $\log(1+\sdf/10^{-4})$ & 3 \\
+    Unit directions  & $\mathbf{P}(\mathbf{x}-\mathbf{x}_{\mathrm{LE}})/r_{\mathrm{LE}}$,\; $\mathbf{P}(\mathbf{x}-\mathbf{x}_{\mathrm{TE}})/r_{\mathrm{TE}}$, & \\
+                     & $\mathbf{P}(\mathbf{x}-\mathbf{x}_{w})/r_{w}$ & 6 \\
+    Normal and chord & $\mathbf{P}\hat{\mathbf{n}}_w$,\; $\mathbf{P}\hat{\mathbf{c}}$ & 4 \\
+    Flow regime      & $\Uinf$ in \HS;\; $\log\Rey$ in \HSS & 1 \\
+    Surface flag     & $1$ on the wall, $0$ elsewhere & 1 \\
+    \midrule
+    Total & & 17 \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{2pt}
+  \parbox{\columnwidth}{\footnotesize $\mathbf{P}$ rotates into the wind frame. LE and TE are the leading and trailing edge, $\mathbf{x}_w$ is the closest wall point, and $r$ is the distance to the respective point. $\hat{\mathbf{n}}_w$ is the wall normal (zero away from the wall) and $\hat{\mathbf{c}}$ the chord direction. The wall direction is zero on the wall.}
+\end{table}
+
 Vector outputs are predicted in the wind frame and rotated back to the lab frame before the loss is computed. Equivariance therefore holds by construction; numerically, the features are invariant to within $10^{-5}$ and the full model to within $10^{-4}$. Removing the embedding saves $12{,}800$ parameters.
 
 \subsection{Results}
@@ -245,7 +275,32 @@ Two limitations remain. First, the wake is still not reproduced well: for every 
 \section{Front 3: Dynamic Similarity}
 % =============================================================================
 \subsection{Non-Dimensional Inputs and Targets (\texttt{S2})}
-Following dimensional analysis \cite{buckingham1914}, \texttt{S2} replaces freestream speed by $\log\Rey$ and predicts $\mathbf{u}/\Uinf$, $C_p=p/q$ and $c_f=\boldsymbol{\tau}_w/q$, where $p$ and $\boldsymbol{\tau}_w$ are kinematic and $q=\tfrac12\Uinf^2$. Everything else is as in \HS. Input and target scaling change together, so their effects cannot be separated here. Chord and viscosity are constant in this dataset, so $\Rey$ and $\Uinf$ are proportional; the experiment tests generalization in speed, not similarity at matched $\Rey$.
+Following dimensional analysis \cite{buckingham1914}, \texttt{S2} replaces freestream speed by $\log\Rey$ in the inputs and predicts dimensionless outputs. Table~\ref{tab:outputs} compares the outputs of all models. Pressure $p$ and wall shear $\boldsymbol{\tau}_w$ are kinematic, and $q=\tfrac12\Uinf^2$. Everything else is as in \HS.
+
+\begin{table}[t]
+  \centering
+  \caption{Predicted Outputs per Node}
+  \label{tab:outputs}
+  \setlength{\tabcolsep}{4pt}
+  \renewcommand{\arraystretch}{1.25}
+  \begin{tabular}{@{}llll@{}}
+    \toprule
+    & Baseline, \Hthree & \HS & \HSS \\
+    Frame      & lab & wind & wind, dimensionless \\
+    \midrule
+    Velocity   & $u_x$ & $u_\parallel$ & $u_\parallel/\Uinf$ \\
+               & $u_y$ & $u_\perp$     & $u_\perp/\Uinf$ \\
+    Pressure   & $p$   & $p$           & $C_p=p/q$ \\
+    Wall shear & $\tau_{w,x}$ & $\tau_{w,\parallel}$ & $c_{f,\parallel}=\tau_{w,\parallel}/q$ \\
+               & $\tau_{w,y}$ & $\tau_{w,\perp}$     & $c_{f,\perp}=\tau_{w,\perp}/q$ \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{2pt}
+  \parbox{\columnwidth}{\footnotesize $\parallel$ and $\perp$ denote the directions along and normal to the freestream. For all models, vectors are in lab axes when the loss is computed.}
+\end{table}
+
+Input and target scaling change together, so their effects cannot be separated here. Chord and viscosity are constant in this dataset, so $\Rey$ and $\Uinf$ are proportional; the experiment tests generalization in speed, not similarity at matched $\Rey$.
 
 \subsection{Field Accuracy}
 \HSS{} lowers volume error on \texttt{07} from $0.167$ to $0.117$, improving $16$ of $16$ validation cases. Surface error falls from $0.058$ to $0.036$ ($13$ of $16$) and $\dCl$ from $0.019$ to $0.011$ ($12$ of $16$). Volume consistency between \texttt{07} and \texttt{10} changes little ($0.0246$ to $0.0235$, $9$ of $16$).
@@ -271,54 +326,30 @@ We fit $\mathrm{RMSE}/\Uinf\propto\Uinf^{\,\bnd}$ over $15$ cases (\texttt{low\_
 
 \subsection{Drag: What Improved and What Did Not}
 \label{sec:drag}
-Before training, we required that \texttt{S2} cause no material regression relative to \HS. It did not meet this criterion. Median $\dCd$ on \texttt{07} rises from $0.00154$ to $0.00211$, with $8$ of $16$ cases improved, and it also rises on every inference mesh (Table~\ref{tab:mesh_levels}). At high incidence it rises from $0.0113$ to $0.0139$. We found no implementation or numerical-precision error that explains this.
+Drag is the one quantity for which better flow fields do not translate directly into a better result. On the training mesh, \HSS{} is closer to the CFD drag than the baseline on $9$ of $16$ airfoils, but its median error is higher (Table~\ref{tab:mesh_levels}). At high incidence the increase is clearer (Table~\ref{tab:ood_summary}). Drag error also rose relative to \HS, so \texttt{S2} did not meet the criterion we had set before training, that it cause no material regression. We found no implementation or numerical-precision error that explains this.
 
-We therefore split pressure drag into four surface arcs: leading edge ($x<0.05c$), trailing edge ($x>0.90c$), and the upper and lower surfaces between them. \HSS{} has lower median drag error and lower $C_p$ error on every arc (Table~\ref{tab:arcs}). The total is worse because the larger arc errors of \HS{} have opposite signs and partly cancel: the median cancelled amount is $0.0030$ for \HS{} and $0.0008$ for \HSS. The local pressure is better, but less of the remaining error cancels. Figure~\ref{fig:surface_drag} shows the arc errors for one airfoil.
+Part of the explanation lies in how drag is formed. It is a sum over the whole surface, so an error that raises drag at the nose can be hidden by one that lowers it further back. To see behind the total, we split the surface into four arcs: the leading edge ($x<0.05c$), the trailing edge ($x>0.90c$), and the upper and lower surfaces between them. We then compared the baseline and \HSS{} with the CFD on each arc. The median surface-pressure error of \HSS{} is lower on all four arcs, and at the leading edge it is less than half of the baseline's. In the baseline, however, about three times as much of the arc-wise drag error cancels in the total. The baseline's drag is therefore competitive partly because its errors offset each other, not because its surface pressure is more accurate.
 
-This explains the regression but does not remove it. On the alias-free subset, \HSS{} improves on \HS{} ($0.00260$ versus $0.00329$), yet the baseline ($0.00143$) and \Hthree{} ($0.00157$) have lower medians. Mean errors rank differently: over all $16$ cases they are $0.0065$ (baseline), $0.0047$ (\Hthree), $0.0032$ (\HS) and $0.0043$ (\HSS). With $16$ cases and one seed, we do not claim that any variant improves drag accuracy on the training mesh.
-
-\begin{table}[t]
-  \centering
-  \caption{Pressure Drag and Surface Pressure Errors by Arc (Validation Medians, $n=16$, Mesh \texttt{07})}
-  \label{tab:arcs}
-  \setlength{\tabcolsep}{4pt}
-  \begin{tabular}{@{}lccccc@{}}
-    \toprule
-    & \multicolumn{3}{c}{$|C_{d,p}$ error$|$ ($\times10^{-3}$)} & \multicolumn{2}{c}{$C_p$ RMSE} \\
-    \cmidrule(lr){2-4}\cmidrule(l){5-6}
-    Arc & \HS & \HSS & Change & \HS & \HSS \\
-    \midrule
-    Leading edge  & 1.37 & \textbf{0.92} & $-33\%$ & 0.0376 & \textbf{0.0299} \\
-    Mid upper     & 2.07 & \textbf{0.96} & $-54\%$ & 0.0258 & \textbf{0.0179} \\
-    Mid lower     & 1.05 & \textbf{0.29} & $-72\%$ & 0.0243 & \textbf{0.0137} \\
-    Trailing edge & 0.32 & \textbf{0.15} & $-52\%$ & 0.0106 & \textbf{0.0098} \\
-    \midrule
-    Cancelled between arcs & 2.99 & 0.77 & & & \\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
-\begin{figure*}[t]
-  \centering
-  \includegraphics[width=\textwidth]{surface_pressure_and_drag.png}
-  \caption{Surface pressure and pressure drag on airfoil \texttt{01547}, mesh \texttt{07}. (a)~All models follow the CFD pressure distribution closely. (b)~The error on the upper surface shows the oscillations of the baseline and \Hthree{} and the leading-edge error of \HS. (c)~Signed pressure-drag error on each arc; contributions of opposite sign cancel in the total.}
-  \label{fig:surface_drag}
-\end{figure*}
+This explains part of the result but does not remove it. On the upper surface, the more accurate pressure of \HSS{} does not yield a lower drag error, and with less cancellation the errors that remain are exposed in the total. Leaving out the three airfoils that share a shape with a training case does not change the comparison with the baseline. The mean error, unlike the median, favors \HSS, because it is dominated by a few difficult airfoils. With $16$ cases and one seed, we do not claim that any variant improves drag accuracy on the training mesh.
 
 % =============================================================================
 \section{Inference on the Finest Mesh}
 \label{sec:finest}
 % =============================================================================
-Level \texttt{10} is the hardest mesh test in the dataset: its meshes have $159$k to $188$k nodes on the validation airfoils, about ten times as many as the training meshes. We ran all six trained models on it for all $16$ validation airfoils without any retraining. Inference took at most $15$\,s per case, including input preparation, and $5.1$\,GiB of GPU memory. Table~\ref{tab:mesh_levels} and Fig.~\ref{fig:mesh_sweep} show the results.
+Level \texttt{10} is the hardest mesh test in the dataset, with about ten times as many nodes as the training mesh. We ran all six trained models on it for all $16$ validation airfoils without any retraining. Inference took at most $15$\,s per case, including input preparation, and $5.1$\,GiB of GPU memory. Figure~\ref{fig:mesh_sweep} shows how the error of each model changes with the mesh; Table~\ref{tab:mesh_levels} lists the values.
 
-\textbf{Flow fields hold.} From the training mesh to level \texttt{10}, the baseline's median volume error grows from $0.276$ to $0.390$ ($+41\%$), and it grows on $14$ of $16$ airfoils. \Hthree{} stays between $0.29$ and $0.30$ on all four meshes, and \HSS{} between $0.117$ and $0.119$; \HS{} rises slightly, from $0.167$ to $0.180$. On the finest mesh, \HSS{} has lower volume error and lower surface error than the baseline on all $16$ airfoils, with medians that are $70\%$ and $65\%$ lower.
+\textbf{Flow fields hold.} In Fig.~\ref{fig:mesh_sweep}, a mesh-independent model would appear as a horizontal line. The baseline instead traces a V: it is most accurate on the mesh it was trained on and loses accuracy in both directions. On the finest mesh its volume error is about $40\%$ higher than on the training mesh, and its surface error has nearly doubled. More resolution makes this model worse, although the flow has not changed.
 
-\textbf{Drag improves on the finest mesh but still depends on the mesh.} The baseline's median drag error triples, from $0.0014$ to $0.0045$. All three proposed models have a lower median on level \texttt{10}, each with a smaller error than the baseline on $12$ of $16$ airfoils. \Hthree{} has the lowest ($0.0016$) and hardly changes between meshes. The error of \HSS{} rises from $0.0021$ to $0.0036$, and on levels \texttt{07} and \texttt{09} its median is higher than the baseline's. Its predicted drag changes more than that of \Hthree{} on all $16$ airfoils (Fig.~\ref{fig:mesh_sweep}d), upward on six and downward on ten, so a constant correction would not remove the drift. Airfoil \texttt{01547}, used in our illustrations, is one of the worst cases: \HSS{} is within $3\%$ of the CFD drag on the training mesh but $30\%$ above it on level \texttt{10}. Accurate flow fields therefore do not guarantee accurate drag on an unseen mesh.
+The proposed changes act on this curve one after the other. \Hthree{} removes the V but does not lower the curve on the training mesh: it makes the model consistent, not more accurate. The wind-aligned features and the non-dimensional variables then lower the curve while keeping it nearly flat. As a result, the volume error of \HSS{} on the finest mesh is practically the same as on the training mesh. There, \HSS{} has about one third of the baseline's volume and surface error, and it is better on every one of the $16$ airfoils. The exception to the flat curve is the surface error on the coarsest mesh, where \HSS{} also loses accuracy.
+
+\textbf{Drag improves on the finest mesh but still depends on the mesh.} Drag errors look small in Fig.~\ref{fig:mesh_sweep}(c) only because the drag coefficient itself is about $0.01$. Relative to the CFD drag of each airfoil, the baseline is typically off by $14\%$ on the training mesh and by $38\%$ on the finest mesh. On the finest mesh, all three proposed models have a lower median error than the baseline, and each is better on $12$ of $16$ airfoils.
+
+The proposed models differ in how they get there. \Hthree{} is the steadiest: it is typically off by $19\%$ on both meshes, so its error hardly depends on resolution. \HSS{} has the best flow fields, but its drag curve is not flat. Its typical error grows from $20\%$ to $31\%$, and on levels \texttt{07} and \texttt{09} its median is above the baseline's. Under refinement, its predicted drag rises for some airfoils and falls for others, so a constant correction would not remove the drift. Airfoil \texttt{01547}, used in our illustrations, is one of the most affected: \HSS{} matches its drag closely on the training mesh but overpredicts it by $30\%$ on the finest mesh, even though its flow field looks the same on both. Accurate flow fields therefore do not guarantee accurate drag on an unseen mesh.
 
 \begin{figure*}[t]
   \centering
   \includegraphics[width=\textwidth]{mesh_sweep.png}
-  \caption{Models trained on level \texttt{07} only (orange band) and run on four meshes of the $16$ validation airfoils. (a)--(c)~Median volume, surface and drag error. (d)~Change in predicted drag from the training mesh to the finest mesh for each airfoil; the circled dot is airfoil \texttt{01547}. The CFD drag changes by less than $0.0024$ in every case.}
+  \caption{Models trained on level \texttt{07} only (orange band) and run on four meshes of the $16$ validation airfoils: median (a)~volume, (b)~surface and (c)~drag error. A flat line means that the error does not depend on the mesh. The baseline is most accurate on its training mesh and degrades in both directions.}
   \label{fig:mesh_sweep}
 \end{figure*}
 
@@ -347,9 +378,11 @@ Level \texttt{10} is the hardest mesh test in the dataset: its meshes have $159$
 % =============================================================================
 \section{Vertical Velocity and Wall Shear}
 % =============================================================================
-Vertical velocity follows the pattern of $u_x$ (Fig.~\ref{fig:uy_errors}). The median relative $u_y$ error on \texttt{07} is $0.196$ (baseline), $0.203$ (\Hthree), $0.090$ (\HS) and $0.078$ (\HSS); on level \texttt{10} it is $0.229$, $0.196$, $0.090$ and $0.086$.
+\textbf{Vertical velocity follows the pattern of $u_x$.} Figure~\ref{fig:uy_errors} shows the same sequence as Fig.~\ref{fig:ux_errors}. The baseline and \Hthree{} show strong bands above and below the leading edge and striping elsewhere, on all three meshes. Both disappear with the wind-aligned features, and the error that remains is weak and smooth. The cohort agrees with this picture: \HSS{} has less than half of the baseline's median error on every mesh level, and it is better on every validation airfoil.
 
-Wall shear does not improve uniformly (Fig.~\ref{fig:wss_errors}). For the streamwise component on \texttt{07}, the median relative error is $0.047$ for the baseline and \Hthree, but $0.063$ for \HS{} and $0.053$ for \HSS. The transverse component improves from $0.080$ to $0.056$. The gain appears away from the training mesh: on level \texttt{10}, the streamwise error is $0.113$ for the baseline but $0.062$, $0.071$ and $0.057$ for the three successive models. Between \texttt{07} and \texttt{10}, their streamwise wall shear changes by only about $1\%$, compared with $7.0\%$ for the baseline. The CFD wall shear itself changes by $6.5\%$, however, so here low drift also means that the models do not follow a real effect of near-wall resolution.
+\textbf{Wall shear is different, and shows what mesh consistency does and does not mean.} On the training mesh there is no overall gain. The streamwise component is slightly less accurate with \HSS{} than with the baseline, while the transverse component is more accurate. The benefit appears when the mesh changes. On the finest mesh, the baseline's streamwise error more than doubles, whereas that of \HSS{} stays close to its training-mesh level and is about half of the baseline's. In Fig.~\ref{fig:wss_errors}, this is visible as the baseline curve separating from the others over most of the chord on the finest mesh. No model is best at every position.
+
+Low drift must not be mistaken for accuracy here. When the near-wall cells are refined, the CFD wall shear itself changes, by about as much as the baseline's prediction does. The predictions of the proposed models barely change. They are stable, but they do not follow this real effect of near-wall resolution.
 
 \begin{figure*}[t]
   \centering
