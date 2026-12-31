@@ -43,11 +43,11 @@ UNSEEN = "#172536"
 MODELS = ("baseline", "h3", "s1", "s2")
 LABELS = {
     "cfd": "CFD",
-    "baseline": "Baseline",
-    "h1": "H1 (raw area)",
-    "h3": "H3",
-    "s1": "H3+S1",
-    "s2": "H3+S1+S2",
+    "baseline": "Transolver",
+    "h1": "AreaQuad",
+    "h3": "MeshQuad",
+    "s1": "Mesh+Wind",
+    "s2": "Mesh+Wind+ND",
 }
 COLORS = {
     "baseline": "#6b7280",
@@ -423,7 +423,7 @@ def near_airfoil(data, info) -> None:
                 f"{LABELS[name]}, L{layer}: $N_{{\\mathrm{{eff}}}}$ = "
                 f"{stats['median_slice_n_eff']:,.1f}, "
                 f"near wall {100 * stats['near_wall_normalized_mass']:.1f}%",
-                fontsize=6.3,
+                fontsize=5.5,
                 pad=2.5,
             )
     fig.subplots_adjust(
@@ -801,10 +801,12 @@ def ood_cases(data, info) -> None:
                 tag_mean(ax, mean)
                 print(f"  {group} {sid} {model} window mean {mean:.4f}")
             if row == 0:
-                ax.set_title(("CFD $C_p$", "Baseline error", "H3+S1+S2 error")[col])
+                ax.set_title(
+                    ("CFD $C_p$", "Transolver\nerror", "Mesh+Wind+ND\nerror")[col]
+                )
         axes[row, 0].set_ylabel(f"{label}\n{sid}", fontsize=6.2, labelpad=2)
     fig.subplots_adjust(
-        left=0.085, right=0.835, top=0.95, bottom=0.012, wspace=0.04, hspace=0.06
+        left=0.085, right=0.835, top=0.88, bottom=0.012, wspace=0.04, hspace=0.06
     )
     side_bar(
         fig,

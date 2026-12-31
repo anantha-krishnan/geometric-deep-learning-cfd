@@ -9,7 +9,7 @@
 | Current stage | Stage 8B Audit Complete -> Ready for user final candidate freeze (`S2` vs `S1+H3`) before multi-seed confirmation (`seeds 44, 45`) & single confirmatory `test` (`n=40`) |
 | Last completed action | Completed read-only S2 code/precision/loss-scale audit (`commit 7ad9b83`, 0 bugs, `eps/sum <= 2.3e-5`, `bf16` floor `1.7e-5`) and CUDA `|dCd|` X-ray (`val n=16` + `high_aoa n=10`, `38.19s`, zero `test` access): proved S2 cut `|err_Cd_p|` & `C_p RMSE` on ALL 4 arcs (`-33%..-72%`), improved clean `val n=13` `07` `|dCd|` (`0.00329->0.00260`), and improved `high_aoa` mean `|dCd|` (`-0.00100`); S1+H3's lower `val 07` median came from 3.9x larger lucky opposite-sign arc cancellation (`0.00299` vs `0.00077`) (E034, D031) |
 | Active jobs | None |
-| Manuscript | `paper/main.tex` with BF16 level-`10` `val` results (E038), semantic late sections (E044), H3 mechanism + I/O tables (E045), descriptive `n=1,382` FP32 audit + `fp32_dataset_audit.png` and grounded operator-generalization outlook (E046), invariants-led abstract and appendix cross-reference repair (E047); author details pending |
+| Manuscript | `paper/main.tex` with BF16 level-`10` `val` results (E038), semantic late sections (E044), H3 mechanism + I/O tables (E045), descriptive `n=1,382` FP32 audit and operator-generalization outlook (E046), invariants-led abstract (E047), and descriptive model names with regenerated figures (E050); author details and Overleaf layout verification pending |
 | Kaggle descriptive extension | Kaggle pilot used FP32 on Tesla T4 (E042). Added a provenance-checked FP32 pilot reference and precision-specific gate (E043); local FP32 inference passed, but the updated gate still needs a Kaggle pilot pass before the full sweep. |
 | Research data downloads | Pilot (`180.67 MB`) + Stage 3 study (`264` files, `1.167 GB`) + exploratory OOD (`33` cases, `99` files, `481.0 MB`) at pinned rev `bd26bb81374b828cc35bc5b18a1bd5165148c9f3` |
 | Research implementation | Complete Stages 1-8B pipeline + `scripts/stage8b_dcd_xray.py` (`ruff`/`ty` exit `0`, 122+ passing tests) |
@@ -1924,6 +1924,34 @@ Do not run the full sweep until the pilot passes.
 - **New FP32 checks:** Metric B volume drift is lower for the final model on `1,382/1,382` airfoils for all three mesh pairs. Median `|dCd|` on level `07` for the `13` `val` cases in FP32 is `0.00186 -> 0.00222` (still worse), so the favourable full-archive median (`0.0025 -> 0.0018`) reflects the wider sample, not precision. For incidence above `12.25` deg (`n=44`): `0.0142 -> 0.0076`.
 - **Tooling:** `paper/check_paper.py` now fails when a figure or table is never cited.
 - **Next exact action:** user replaces `main.tex` in Overleaf (and uploads `figures/fp32_dataset_audit.png` if not yet there). Seeds `44`/`45` and the candidate freeze remain pending.
+
+## 2026-12-31 - E048: Manuscript title renamed around Transolver and the three invariances
+
+**Type:** manuscript edit only; no training or inference run.
+
+- **User requirement:** name Transolver and the actual invariances (mesh, geometry, similarity) in the title instead of `SE(2)`.
+- **Title:** "Three-Front Physical Invariance for Neural CFD Surrogates: Mesh Quadrature, SE(2) Setup Alignment, and Buckingham-Pi Similarity in Transolver" -> "Building Mesh, Geometry, and Similarity Invariance into Transolver for Neural CFD Surrogates". The running header was shortened to match.
+- **Unchanged:** body text, section headings and the `SE(2)` equivariance keyword.
+- **Next exact action:** user continues the write-up refinement. Seeds `44`/`45` and the candidate freeze remain pending.
+
+## 2026-12-31 - E049: Baseline-failure section rewritten around insights
+
+**Type:** manuscript edit only; no training or inference run.
+
+- **User requirement:** the section "Why the Baseline Fails Across Meshes" should give insights and trends; numbers stay in the plots and tables.
+- **Change:** paragraphs are now led by findings (the mesh enters through the slice tokens; pooling counts nodes, not fluid; the volume field also depends on exact node positions) and close with the link to Fronts 1 and 2. The Fig. `stage6_probes` caption states its trend.
+- **Exact values no longer in the text and not plotted in the paper (source E009):** density-matched thinning cuts last-layer slice drift by `44%`; `0.005c` node displacement changes the volume field by `11.7%`; constant pressure offset explains `10.7-21.5%` of the squared pressure difference. The text gives these in words.
+- **Added from E009:** slice drift grows about threefold with depth (`0.172 -> 0.605` for `00`, `0.095 -> 0.280` for `09`, first layer to peak layer 8); the `0.005c` displacement is below the median `07`-`09` nearest-node spacing in the wake (`0.0065c`).
+- **Next exact action:** user reviews the section and continues the write-up refinement. Seeds `44`/`45` and the candidate freeze remain pending.
+
+## 2026-12-31 20:24 +05:30 - E050: Descriptive model labels and figure regeneration
+
+**Type:** manuscript and figure presentation update; no training or inference.
+
+- **Decision:** use `Transolver`, `AreaQuad`, `LowFreqPosEnc`, `MeshQuad`, `Mesh+Wind` and `Mesh+Wind+ND`. The last two are explicitly defined as cumulative models; `WindFrame` and `ND` identify their added features. Compact cumulative labels avoid the much longer fully expanded combinations in tables and figures. The third front is titled `Non-Dimensional Scaling`, and its input/target subsection uses `ND`.
+- **Changes:** updated `paper/main.tex`, the two figure generators and the table checker. Preserved historical experiment IDs and saved-data keys. Regenerated the figures from the existing local telemetry and 70-shard FP32 archive, including figures not currently included in the manuscript. No input metrics or table values were changed.
+- **Checks:** `uv run --no-sync ruff check --fix`, `uv run --no-sync ruff format`, and `uv run --no-sync ty check` passed for all three modified Python files. `uv run --no-sync python research\transolver-mesh-robustness\paper\check_paper.py` passed structure checks and verified 140 table cells. Both figure generators completed. Visual inspection exposed overlapping exploratory and pooling-panel titles; their layouts were adjusted and a Matplotlib bounding-box check confirmed the titles fit without overlap. The original paper check first failed on an uncited pressure figure; a citation was added and the check then passed. The checker now fails on numerical mismatches rather than only printing them.
+- **Remaining:** no local TeX compiler is available, so the final PDF layout, table widths and Overleaf compilation remain unverified. Upload the updated `main.tex` and regenerated figures to Overleaf and inspect the compiled PDF. The separate candidate-freeze and multi-seed approval boundary remains unchanged.
 
 ## Templates for future entries - not executed events
 

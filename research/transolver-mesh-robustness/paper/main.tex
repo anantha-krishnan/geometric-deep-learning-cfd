@@ -19,11 +19,11 @@
 \newcommand{\train}{\textcolor{trainmesh}{\textbf{\texttt{07}}}}
 
 % Model names
-\newcommand{\Hone}{\texttt{H1}}
-\newcommand{\Htwo}{\texttt{H2}}
-\newcommand{\Hthree}{\texttt{H3}}
-\newcommand{\HS}{\texttt{H3+S1}}
-\newcommand{\HSS}{\texttt{H3+S1+S2}}
+\newcommand{\Hone}{\texttt{AreaQuad}}
+\newcommand{\Htwo}{\texttt{LowFreqPosEnc}}
+\newcommand{\Hthree}{\texttt{MeshQuad}}
+\newcommand{\HS}{\texttt{Mesh+Wind}}
+\newcommand{\HSS}{\texttt{Mesh+Wind+ND}}
 % Notation
 \newcommand{\Rey}{\mathrm{Re}}
 \newcommand{\sdf}{\mathrm{sdf}}
@@ -61,7 +61,7 @@ Neural CFD surrogate, AI-based reduced-order model, Transolver, mesh invariance,
 
 We study how Transolver \cite{wu2024transolver} responds to each change. Its physics-attention groups mesh nodes into learned \emph{slices}, pools each slice into a token, and applies attention between tokens. The pooling is an unweighted sum over nodes, so refining the mesh near the wall changes the tokens even when the flow is the same. In our baseline, the prediction difference between two meshes is $24$ to $52$ times larger than the corresponding difference between the CFD solutions.
 
-We do not add capacity or tune hyperparameters. We first locate the cause of each failure with experiments that need no retraining, then change one component and compare against predeclared criteria. Unsuccessful variants (\Hone, \Htwo) are reported because they determined the design of the successful one. The contributions are:
+We do not add capacity or tune hyperparameters. We first locate the cause of each failure with experiments that need no retraining, then change one component and compare against predeclared criteria. We call the original baseline Transolver. The unsuccessful variants \Hone{} (area-only quadrature) and \Htwo{} (lower-frequency positional encoding) informed the design of \Hthree{} (wall-distance-compensated mesh quadrature). The names \HS{} and \HSS{} denote cumulative models: \HS{} adds wind-frame features (\texttt{WindFrame}) to \Hthree, and \HSS{} adds non-dimensional inputs and targets (ND) to \HS. The contributions are:
 \begin{enumerate}
   \item \textbf{Diagnosis.} A frozen-slice counterfactual attributes $91$--$97\%$ of cross-mesh load drift and $41$--$56\%$ of volume drift to slice pooling. Layer-wise measurements explain why the obvious correction, area weighting, fails.
   \item \textbf{Mesh front (\Hthree).} A parameter-free, wall-distance-compensated quadrature gives nearly mesh-independent accuracy and the lowest cross-mesh drag drift of all variants.
@@ -206,7 +206,7 @@ This carries through the whole network, because slice pooling is the only step i
 
 \textbf{Effect.} The dynamic range falls by a factor of about $20{,}000$, near-wall nodes receive $38\%$ of the total measure, and first-layer drift on the frozen baseline falls from $0.186$ to $0.039$. Alternatives that are nonlinear in area ($a_i^{0.25}$) or that balance fixed regions reduced drift much less. The change adds no parameters.
 
-After training, volume error is nearly the same on all four meshes ($0.292$, $0.295$, $0.297$ and $0.298$ from coarsest to finest). Between \texttt{07} and \texttt{10}, inconsistency falls by $54\%$ in volume, $81\%$ on the surface, $93\%$ in $\dCl$ and $90\%$ in $\dCd$. The remaining drag inconsistency ($0.00028$) is about twice the CFD floor. Repeating the frozen-slice experiment on \Hthree{} shows that slice pooling now accounts for only about $1\%$ of the squared volume drift; the rest is pointwise. On airfoil \texttt{01547}, where \Hone{} failed in the deeper layers, the slice drift of \Hthree{} is at least four times lower than the baseline's in every layer.
+After training, volume error is nearly the same on all four meshes ($0.292$, $0.295$, $0.297$ and $0.298$ from coarsest to finest); Fig.~\ref{fig:pressure} illustrates the effect on pressure. Between \texttt{07} and \texttt{10}, inconsistency falls by $54\%$ in volume, $81\%$ on the surface, $93\%$ in $\dCl$ and $90\%$ in $\dCd$. The remaining drag inconsistency ($0.00028$) is about twice the CFD floor. Repeating the frozen-slice experiment on \Hthree{} shows that slice pooling now accounts for only about $1\%$ of the squared volume drift; the rest is pointwise. On airfoil \texttt{01547}, where \Hone{} failed in the deeper layers, the slice drift of \Hthree{} is at least four times lower than the baseline's in every layer.
 
 
 \begin{figure*}[t]
@@ -222,8 +222,8 @@ After training, volume error is nearly the same on all four meshes ($0.292$, $0.
 \subsection{Remaining Failures of \Hthree}
 On the exploratory suite (Table~\ref{tab:ood_summary} in Appendix~\ref{app:supporting_evidence}), \Hthree{} is weakest at high incidence, with $1.8$ to $7.7$ times the \texttt{controls} error in fields and lift. High $\Rey$ is second ($5\times$ in drag error) and low $\Rey$ third ($1.6\times$ in $u_x$). These errors are far larger than the CFD differences between \texttt{07} and \texttt{09}, so they are model errors. High-incidence cases are the hardest for both the baseline and \Hthree, which points to the lab-frame description of the flow. In addition, none of the $2{,}048$ slices of \Hthree{} is dominated by wake nodes at any layer.
 
-\subsection{Setup-Relative Features (\texttt{S1})}
-The baseline and \Hthree{} receive eight inputs per node in the lab frame: position, freestream velocity, wall distance, wall normal and a surface flag. \texttt{S1} removes the lab-frame inputs and the Fourier embedding of the position. Each node is instead described by the $17$ quantities in Table~\ref{tab:inputs}, which do not change when airfoil and freestream are rotated or translated together.
+\subsection{Setup-Relative Features (\texttt{WindFrame})}
+The baseline and \Hthree{} receive eight inputs per node in the lab frame: position, freestream velocity, wall distance, wall normal and a surface flag. \texttt{WindFrame} removes the lab-frame inputs and the Fourier embedding of the position. Each node is instead described by the $17$ quantities in Table~\ref{tab:inputs}, which do not change when airfoil and freestream are rotated or translated together.
 
 \begin{table}[t]
   \centering
@@ -274,10 +274,10 @@ Two limitations remain. First, the wake is still not reproduced well: for every 
 \end{figure*}
 
 % =============================================================================
-\section{Front 3: Dynamic Similarity}
+\section{Front 3: Non-Dimensional Scaling}
 % =============================================================================
-\subsection{Non-Dimensional Inputs and Targets (\texttt{S2})}
-Following Non-Dimensional Scaling, \texttt{S2} replaces freestream speed by $\log\Rey$ in the inputs and predicts dimensionless outputs. Table~\ref{tab:outputs} compares the outputs of all models. Pressure $p$ and wall shear $\boldsymbol{\tau}_w$ are kinematic, and $q=\tfrac12\Uinf^2$. Everything else is as in \HS.
+\subsection{Non-Dimensional Inputs and Targets (\texttt{ND})}
+The non-dimensional scaling (ND) replaces freestream speed by $\log\Rey$ in the inputs and predicts dimensionless outputs. Table~\ref{tab:outputs} compares the outputs of all models. Pressure $p$ and wall shear $\boldsymbol{\tau}_w$ are kinematic, and $q=\tfrac12\Uinf^2$. Everything else is as in \HS.
 
 \begin{table}[t]
   \centering
@@ -287,7 +287,7 @@ Following Non-Dimensional Scaling, \texttt{S2} replaces freestream speed by $\lo
   \renewcommand{\arraystretch}{1.25}
   \begin{tabular}{@{}llll@{}}
     \toprule
-    & Baseline, \Hthree & \HS & \HSS \\
+    & \shortstack{Transolver\\\Hthree} & \shortstack{\texttt{Mesh+}\\\texttt{Wind}} & \shortstack{\texttt{Mesh+Wind}\\\texttt{+ND}} \\
     Frame      & lab & wind & wind, dimensionless \\
     \midrule
     Velocity   & $u_x$ & $u_\parallel$ & $u_\parallel/\Uinf$ \\
@@ -320,7 +320,7 @@ The exploratory cohorts support these gains. In all five cohorts, including low 
 
 \subsection{Drag: What Improved and What Did Not}
 \label{sec:drag}
-Drag is the one quantity for which better flow fields do not translate directly into a better result. On the training mesh, \HSS{} is closer to the CFD drag than the baseline on $9$ of $16$ airfoils, but its median error is higher (Table~\ref{tab:mesh_levels}). In the exploratory suite, the increase is clearer at high incidence (Table~\ref{tab:ood_summary}). Drag error also rose relative to \HS, so \texttt{S2} did not meet the criterion we had set before training, that it cause no material regression. We found no implementation or numerical-precision error that explains this.
+Drag is the one quantity for which better flow fields do not translate directly into a better result. On the training mesh, \HSS{} is closer to the CFD drag than the baseline on $9$ of $16$ airfoils, but its median error is higher (Table~\ref{tab:mesh_levels}). In the exploratory suite, the increase is clearer at high incidence (Table~\ref{tab:ood_summary}). Drag error also rose relative to \HS, so ND did not meet the criterion we had set before training, that it cause no material regression. We found no implementation or numerical-precision error that explains this.
 
 Part of the explanation lies in how drag is formed. It is a sum over the whole surface, so an error that raises drag at the nose can be hidden by one that lowers it further back. To see behind the total, we split the surface into four arcs: the leading edge ($x<0.05c$), the trailing edge ($x>0.90c$), and the upper and lower surfaces between them. We then compared the baseline and \HSS{} with the CFD on each arc. The median surface-pressure error of \HSS{} is lower on all four arcs, and at the leading edge it is less than half of the baseline's. In the baseline, however, about three times as much of the arc-wise drag error cancels in the total. The baseline's drag is therefore competitive partly because its errors offset each other, not because its surface pressure is more accurate.
 
@@ -361,9 +361,9 @@ The proposed models differ in how they get there. \Hthree{} is the steadiest: it
     & Coarser & \textcolor{trainmesh}{\textbf{Train}} & Finer & Finest & Coarser & \textcolor{trainmesh}{\textbf{Train}} & Finer & Finest & Coarser & \textcolor{trainmesh}{\textbf{Train}} & Finer & Finest \\
     Model & \texttt{00} & \train & \texttt{09} & \texttt{10} & \texttt{00} & \train & \texttt{09} & \texttt{10} & \texttt{00} & \train & \texttt{09} & \texttt{10} \\
     \midrule
-    Baseline            & 0.3395 & 0.2760 & 0.3348 & 0.3903 & 0.0694 & 0.0551 & 0.1001 & 0.1061 & 0.00412 & \textbf{0.00141} & 0.00287 & 0.00446 \\
-    \Hone{} (raw area)  & 0.6779 & 0.4918 & 0.5383 & 0.5986 & 0.2040 & 0.0909 & 0.2648 & 0.2635 & 0.00376 & 0.00284 & 0.00604 & 0.00404 \\
-    \Htwo{} (scale 250) & 0.3125 & 0.2913 & 0.3165 & 0.3301 & 0.1012 & 0.0609 & 0.0820 & 0.1288 & 0.00568 & 0.00168 & 0.00630 & 0.01115 \\
+    Transolver          & 0.3395 & 0.2760 & 0.3348 & 0.3903 & 0.0694 & 0.0551 & 0.1001 & 0.1061 & 0.00412 & \textbf{0.00141} & 0.00287 & 0.00446 \\
+    \Hone{}             & 0.6779 & 0.4918 & 0.5383 & 0.5986 & 0.2040 & 0.0909 & 0.2648 & 0.2635 & 0.00376 & 0.00284 & 0.00604 & 0.00404 \\
+    \Htwo{}             & 0.3125 & 0.2913 & 0.3165 & 0.3301 & 0.1012 & 0.0609 & 0.0820 & 0.1288 & 0.00568 & 0.00168 & 0.00630 & 0.01115 \\
     \Hthree             & 0.2924 & 0.2952 & 0.2970 & 0.2977 & 0.0686 & 0.0652 & 0.0603 & 0.0570 & \textbf{0.00176} & 0.00154 & \textbf{0.00172} & \textbf{0.00162} \\
     \HS                 & 0.1780 & 0.1671 & 0.1738 & 0.1799 & 0.0590 & 0.0580 & 0.0592 & 0.0622 & 0.00196 & 0.00154 & 0.00191 & 0.00216 \\
     \HSS                & \textbf{0.1185} & \textbf{0.1168} & \textbf{0.1173} & \textbf{0.1185} & \textbf{0.0512} & \textbf{0.0358} & \textbf{0.0364} & \textbf{0.0374} & 0.00337 & 0.00211 & 0.00332 & 0.00358 \\
@@ -405,7 +405,7 @@ To test whether the validation trends hold across the wider dataset, we ran the 
 % =============================================================================
 Although \Hthree{} removes node density from slice pooling in this benchmark, the specific weight $\mu_i = a_i / (\sdf_i + 10^{-4})$ is not a universal constant of CFD. Because $\sdf$ has units of length and our airfoil chord is fixed at $c=1$, $\delta = 10^{-4}$ is implicitly a chord-normalized scale ($\delta/c = 10^{-4}$) that sits between the first cell height at the wall ($y_1/c$ from $2\times10^{-5}$ on the coarsest to $2\times10^{-6}$ on the finest mesh) and the boundary-layer thickness at $\Rey \sim 10^6$. It also relies on the extent of the data: the dataset crops each CFD solution to a few chords around the airfoil, and this crop is all the model sees. Outside that regime, we expect a fixed value to fail for geometric reasons: on coarser wall-function meshes ($y_1/c > \delta/c$) it creates a spike on surface nodes; on much larger outer domains or in 3D, where far-field volume grows faster with distance, a $1/\sdf$ weight is diluted by the far field; and weighting solely by wall distance ignores off-wall structures such as wakes (where \Hthree{} formed no wake-dominated slices) or shock waves.
 
-What should carry over is the three-front recipe itself: place nodes in a setup-relative frame (\texttt{S1}) so rigid motion of the whole setup drops out, express inputs and targets in dimensionless variables (\texttt{S2}) so that size and speed enter only through the Reynolds number, and pool with a continuous physical quadrature
+What should carry over is the three-front recipe itself: place nodes in a setup-relative frame (\texttt{WindFrame}) so rigid motion of the whole setup drops out, express inputs and targets in dimensionless variables (ND) so that size and speed enter only through the Reynolds number, and pool with a continuous physical quadrature
 \begin{equation}
   \mu_i = \frac{V_i}{L^d}\, g(\tilde{\mathbf{x}}_i), \qquad \sum_i \mu_i = 1,
   \label{eq:general_operator}
@@ -437,9 +437,9 @@ This appendix collects the detailed results behind the main text: validation los
     \cmidrule(lr){3-4}\cmidrule(lr){5-8}\cmidrule(l){9-12}
     Model & Val.\ loss & \train & \texttt{10} & vol & surf & $\dCd$ & $\dCl$ & vol & surf & $\dCd$ & $\dCl$ \\
     \midrule
-    Baseline               & 0.2888 & 0.0242 & 0.0438 & 0.2375 & 0.0924 & 0.00291 & 0.0317 & 0.3876 & 0.1199 & 0.00641 & 0.0406 \\
-    \Hone{} (raw area)     & 0.4457 & 0.0393 & 0.1420 & 0.3695 & 0.3418 & 0.00281 & 0.1105 & 0.4726 & 0.3702 & 0.00400 & 0.1204 \\
-    \Htwo{} (scale 250)    & 0.2908 & 0.0230 & 0.0222 & 0.1741 & 0.1136 & 0.01259 & 0.0472 & 0.2697 & 0.1542 & 0.01511 & 0.0297 \\
+    Transolver             & 0.2888 & 0.0242 & 0.0438 & 0.2375 & 0.0924 & 0.00291 & 0.0317 & 0.3876 & 0.1199 & 0.00641 & 0.0406 \\
+    \Hone{}                & 0.4457 & 0.0393 & 0.1420 & 0.3695 & 0.3418 & 0.00281 & 0.1105 & 0.4726 & 0.3702 & 0.00400 & 0.1204 \\
+    \Htwo{}                & 0.2908 & 0.0230 & 0.0222 & 0.1741 & 0.1136 & 0.01259 & 0.0472 & 0.2697 & 0.1542 & 0.01511 & 0.0297 \\
     \Hthree                & 0.2965 & 0.0180 & 0.0188 & 0.1082 & 0.0172 & \textbf{0.00028} & \textbf{0.0021} & 0.1429 & \textbf{0.0280} & \textbf{0.00060} & \textbf{0.0055} \\
     \HS                    & 0.1464 & 0.0194 & 0.0167 & 0.0246 & 0.0181 & 0.00111 & 0.0049 & 0.0534 & 0.0382 & 0.00303 & 0.0096 \\
     \HSS                   & \textbf{0.1275} & \textbf{0.0105} & \textbf{0.0122} & \textbf{0.0235} & \textbf{0.0171} & 0.00091 & 0.0027 & \textbf{0.0481} & 0.0317 & 0.00245 & 0.0075 \\
@@ -458,7 +458,7 @@ This appendix collects the detailed results behind the main text: validation los
   \label{tab:ood_summary}
   \begin{tabular}{@{}llccccc@{}}
     \toprule
-    Cohort & Metric & Baseline & \Hthree & \HS & \HSS & \HSS{} better than \HS \\
+    Cohort & Metric & Transolver & \Hthree & \HS & \HSS & \shortstack{\HSS{} better\\than \HS} \\
     \midrule
     \multirow{5}{*}{\texttt{high\_aoa} ($n=10$)}
       & $u_x$ RMSE$/\Uinf$        & 0.0494 & 0.0511 & 0.0264 & \textbf{0.0191} & 10/10 \\

@@ -8,9 +8,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ART = HERE.parent / "artifacts"
 MODELS = {
-    "Baseline ": "baseline",
-    r"\Hone{} (raw": "h1",
-    r"\Htwo{} (sc": "h2",
+    "Transolver ": "baseline",
+    r"\Hone{} ": "h1",
+    r"\Htwo{} ": "h2",
     r"\Hthree ": "h3",
     r"\HS ": "s1",
     r"\HSS ": "s2",
@@ -104,6 +104,7 @@ def main() -> None:
         [summary["metric_c"][p]["val"][k]["median"] for p in PAIRS for k in PAIR_KEYS],
     )
     print(f"structure OK; {checked} cells checked; mismatches: {bad}")
+    assert not bad, bad
 
 
 if __name__ == "__main__":

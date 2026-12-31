@@ -82,8 +82,8 @@ def main() -> None:
     # Panel (a): Median volume and surface error across meshes
     ax = axes[0]
     for model, color, marker, label in (
-        ("baseline", BASE_COLOR, "s", "Baseline"),
-        ("final", FINAL_COLOR, "^", "H3+S1+S2"),
+        ("baseline", BASE_COLOR, "s", "Transolver"),
+        ("final", FINAL_COLOR, "^", "Mesh+Wind+ND"),
     ):
         vol = [
             float(
@@ -161,8 +161,8 @@ def main() -> None:
         color="#0b5345",
         bbox={"fc": "white", "ec": "none", "alpha": 0.85, "pad": 1.2},
     )
-    ax.set_xlabel("Baseline vol. error (mesh 10)", labelpad=1)
-    ax.set_ylabel("H3+S1+S2 vol. error (mesh 10)", labelpad=1)
+    ax.set_xlabel("Transolver vol. error (mesh 10)", labelpad=1)
+    ax.set_ylabel("Mesh+Wind+ND vol. error (mesh 10)", labelpad=1)
     ax.set_title("(b) Every airfoil at level 10")
     ax.grid(alpha=0.25, lw=0.4)
 
@@ -196,7 +196,7 @@ def main() -> None:
     ax.axvline(50, color="k", lw=0.5, ls=":", alpha=0.5)
     for yi, pct in zip(y, pcts, strict=True):
         ax.text(pct + 1.8, yi, f"{pct:.1f}%", va="center", fontsize=5.5)
-    ax.set_xlabel("Airfoils improved over Baseline (%)", labelpad=1)
+    ax.set_xlabel("Airfoils improved over Transolver (%)", labelpad=1)
     ax.set_title("(c) Win rate across 1,382 airfoils")
     ax.grid(axis="x", alpha=0.25, lw=0.4)
 
