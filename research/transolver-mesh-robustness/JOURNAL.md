@@ -9,7 +9,8 @@
 | Current stage | Stage 8B Audit Complete -> Ready for user final candidate freeze (`S2` vs `S1+H3`) before multi-seed confirmation (`seeds 44, 45`) & single confirmatory `test` (`n=40`) |
 | Last completed action | Completed read-only S2 code/precision/loss-scale audit (`commit 7ad9b83`, 0 bugs, `eps/sum <= 2.3e-5`, `bf16` floor `1.7e-5`) and CUDA `|dCd|` X-ray (`val n=16` + `high_aoa n=10`, `38.19s`, zero `test` access): proved S2 cut `|err_Cd_p|` & `C_p RMSE` on ALL 4 arcs (`-33%..-72%`), improved clean `val n=13` `07` `|dCd|` (`0.00329->0.00260`), and improved `high_aoa` mean `|dCd|` (`-0.00100`); S1+H3's lower `val 07` median came from 3.9x larger lucky opposite-sign arc cancellation (`0.00299` vs `0.00077`) (E034, D031) |
 | Active jobs | None |
-| Manuscript | Draft in `paper/main.tex` with figures and `overleaf_upload.zip` (E035); not yet compiled, author details pending |
+| Manuscript | `paper/main.tex` with BF16 level-`10` `val` results (E038), semantic late sections (E044), H3 mechanism + I/O tables (E045), descriptive `n=1,382` FP32 audit + `fp32_dataset_audit.png` and grounded operator-generalization outlook (E046), invariants-led abstract and appendix cross-reference repair (E047); author details pending |
+| Kaggle descriptive extension | Kaggle pilot used FP32 on Tesla T4 (E042). Added a provenance-checked FP32 pilot reference and precision-specific gate (E043); local FP32 inference passed, but the updated gate still needs a Kaggle pilot pass before the full sweep. |
 | Research data downloads | Pilot (`180.67 MB`) + Stage 3 study (`264` files, `1.167 GB`) + exploratory OOD (`33` cases, `99` files, `481.0 MB`) at pinned rev `bd26bb81374b828cc35bc5b18a1bd5165148c9f3` |
 | Research implementation | Complete Stages 1-8B pipeline + `scripts/stage8b_dcd_xray.py` (`ruff`/`ty` exit `0`, 122+ passing tests) |
 | Experiments/checkpoints/results | Stage 4 baseline, Stage 5 (`val` & historical `test`), Stage 6 probes, Stage 7A–7E, Stage 8A S1+H3, Stage 8B S2 (`best_val_loss=0.12755`, `xray_dcd/` complete); E008 baseline test evaluation and E026 metadata/summary exposure remain disclosed |
@@ -1663,6 +1664,266 @@ Present E034 audit & X-ray findings to the user and obtain approval to freeze **
 - **Corrections to the supplied draft text:** the OOD cohorts are `thick n=8` with no `cambered` cohort, and six cases are CFD-flagged; the split is not leakage-free (three `val` aliases, E019); the metadata wall-shear anomaly is an error metric, not a force; S2 failed the D030 guardrail (E033); wall shear does not improve uniformly.
 - **Context added from saved results:** baseline `vol u_x` slope was already near zero (`b_nd=-0.076`), so the `-0.612` removed by S2 arose with H3/S1. Alias-free `val n=13` `07 |dCd|` medians are baseline `0.001428`, H3 `0.001567`, S1+H3 `0.003288`, S2 `0.002601`; the E034 `-20.9%` holds against S1+H3 only. All-case means are `0.006468 / 0.004716 / 0.003215 / 0.004308`. H3 has the lowest `07_vs_09 |dCd|` on `val` and in all five OOD cohorts.
 - **Next exact action:** user completes author details, compiles in Overleaf and checks layout. The candidate-freeze decision and approval boundary from E034 are unchanged.
+
+## 2026-12-28 - E036: Exploratory level-10 hero inference added to the manuscript
+
+**Type:** user-run zero-training inference (one `val` case) and manuscript update. No training or test-data access.
+**Scope:** clean `val` case `01547` ONLY. The frozen `00/07/09` protocol and all cohort statistics are unchanged; level `10` does not replace the `val n=16` or OOD `n=33` results.
+
+- **Inference (run by the user before this entry):** `artifacts/video_presentation/scripts/infer_level10_hero.py`, output `artifacts/video_presentation/level10_exploration/` (`run.json` `status=completed`, `verification.json` `passed`, `level10_fields.npz` SHA-256 rechecked). `01547/10.h5` is `35,052,440` bytes with `182,578` nodes (`10.0x` level `07`), fixed conditioning `0.7`, six seed-43 checkpoints, peak `4.96 GiB` allocated.
+
+| Hero `01547` | `vol_w` `00 / 07 / 09 / 10` | `surf_w` `07 / 10` | predicted `Cd` `00 / 07 / 09 / 10` |
+| --- | --- | --- | --- |
+| Baseline | `0.277 / 0.291 / 0.339 / 0.410` | `0.028 / 0.068` | `0.0173 / 0.0100 / 0.0079 / 0.0047` |
+| H3 | `0.301 / 0.312 / 0.312 / 0.314` | `0.031 / 0.031` | `0.0079 / 0.0082 / 0.0081 / 0.0074` |
+| S1+H3 | `0.152 / 0.131 / 0.123 / 0.119` | `0.025 / 0.030` | `0.0002 / 0.0064 / 0.0097 / 0.0114` |
+| S2 | `0.112 / 0.099 / 0.094 / 0.093` | `0.011 / 0.022` | `0.0071 / 0.0129 / 0.0157 / 0.0173` |
+| CFD | - | - | `0.0136 / 0.0126 / 0.0130 / 0.0133` |
+
+- **Interpretation (one case):** volume accuracy of H3, S1+H3 and S2 holds at `10x` the training node count while the baseline degrades by `41%`. Drag does not hold: S2 drifts to `+30%` vs CFD on level `10`, and S1+H3's smallest level-`10` error comes from a prediction that varies strongly with mesh. H3 is consistent but `35-44%` low.
+- **Manuscript:** added a mesh-role table, the section "Inference on the Finest Mesh", `mesh_sweep.png` and a per-level hero table. Single-airfoil field figures now show `00 / 07 / 10`. The training mesh is orange throughout. Text, limitations and abstract state that level `10` is one airfoil.
+- **Checks:** `ruff`, `ty` and figure rendering exited `0`; all 48 cells of the new results table match `run.json` and the per-case CSVs; static LaTeX checks passed. The PDF was not compiled here.
+- **Next exact action:** user decides whether to run level-`10` inference on the remaining 15 `val` cases (new downloads and inference; not started). The candidate-freeze decision from E034 is still open.
+
+## 2026-12-28 09:46 +05:30 - E037: Level-10 inference on all 16 `val` airfoils approved and planned
+
+**Type:** user-approved zero-training inference, recorded before execution. No result is claimed in this entry.
+**Question:** do the level-`10` observations on hero `01547` (E036: fields hold, S2 drag drifts upward) hold across the validation split?
+
+- **Scope:** exactly the 16 `val` cases, six existing seed-43 checkpoints (Baseline, H1, H2, H3, S1+H3, S2), fixed conditioning `0.7`, `bf16`. No training, OOD level-`10` download, `test` data or model selection. The frozen `00/07/09` protocol and its results stay as recorded; level `10` is a post-hoc extension.
+- **Data:** 15 new `10.h5` files (about `0.5 GB`) at the pinned dataset revision, each checked against its public LFS SHA-256 and size; the hero file from E036 is reused.
+- **Metrics:** Metric A on `10`; Metrics B and C for `07_vs_10` and `00_vs_10`; medians on `n=16` and alias-free `n=13`. All cases and models are reported whatever the outcome.
+- **Validity check:** Metric A on `00/07/09` is recomputed in the same run and must reproduce the saved Stage 5 per-case values, and hero level `10` must reproduce E036.
+- **Planned command:** `uv run --no-sync python research\transolver-mesh-robustness\paper\evaluate_level10.py`, output `artifacts/level10_val/`. The script lives in `paper/` so the S2 source-hash map over `src/` and `scripts/` is not changed.
+
+## 2026-12-28 - E038: Level-10 `val` (`n=16`) results — fields hold, drag still mesh-dependent
+
+**Type:** completed zero-training evaluation planned in E037, and manuscript update. No training, OOD level-`10` or `test` access.
+
+- **Executed:** `uv run --no-sync python research\transolver-mesh-robustness\paper\evaluate_level10.py`, exit `0`, `2009 s`. Output `artifacts/level10_val/` (`summary.json`, per-case CSVs, `level10_receipts.json` with SHA-256 per mesh). Peak `5.11 GiB` allocated; at most `14.1 s` per level-`10` case including CPU preparation.
+- **Validity:** for all six models the checked Metric A values (`vol_w`, `surf_w`, `Cd`, `Cl`) on `00/07/09` and hero level `10` equal the saved results with maximum relative difference `0.0`.
+
+| `val` medians | `vol_w` `07 -> 10` | `surf_w` `07 -> 10` | `\|dCd\|_of` `07 -> 10` | `07_vs_10` vol | `07_vs_10` `\|dCd\|` |
+| --- | --- | --- | --- | ---: | ---: |
+| Baseline | `0.2760 -> 0.3903` | `0.0551 -> 0.1061` | `0.00141 -> 0.00446` | `0.2375` | `0.00291` |
+| H1 | `0.4918 -> 0.5986` | `0.0909 -> 0.2635` | `0.00284 -> 0.00404` | `0.3695` | `0.00281` |
+| H2 | `0.2913 -> 0.3301` | `0.0609 -> 0.1288` | `0.00168 -> 0.01115` | `0.1741` | `0.01259` |
+| H3 | `0.2952 -> 0.2977` | `0.0652 -> 0.0570` | `0.00154 -> 0.00162` | `0.1082` | `0.00028` |
+| S1+H3 | `0.1671 -> 0.1799` | `0.0580 -> 0.0622` | `0.00154 -> 0.00216` | `0.0246` | `0.00111` |
+| S2 | `0.1168 -> 0.1185` | `0.0358 -> 0.0374` | `0.00211 -> 0.00358` | `0.0235` | `0.00091` |
+| CFD (Metric C) | - | - | - | `0.0048` | `0.00014` |
+
+- **Paired counts on level `10`:** S2 beats Baseline on `16/16` for volume and surface error and `12/16` for `|dCd|`; S2 beats H3 on `7/16` for `|dCd|`. H3 has the smaller `07_vs_10 |dCd|` than S1+H3 and S2 on `16/16`.
+- **Correction to E036:** the upward S2 drag drift on hero `01547` is not general. From `07` to `10`, S2 `Cd` rises on 6 cases and falls on 10; the hero has the second-largest change. The conclusion that S2 drag is mesh-dependent stands.
+- **Interpretation limits:** one seed, `val` guided development, and level `10` was added post hoc. CFD streamwise wall shear itself changes by `6.5%` from `07` to `10` while H3/S1/S2 change by about `1%`, so low wall-shear drift is not by itself evidence of accuracy.
+- **Manuscript:** level `10` replaces `09` as the fine mesh for all `val` results; the single-airfoil table is replaced by `n=16` medians on all four levels. The OOD suite and slice diagnostics remain on `09`. `paper/check_paper.py` audits LaTeX structure and all 140 cells of the two `val` tables; it found two last-digit rounding errors, now fixed. The PDF was not compiled here.
+- **Next exact action:** user reviews and compiles the manuscript, and decides on level-`10` OOD inference (33 cases, not started). The candidate freeze and seeds `44, 45` still await approval.
+
+## 2026-12-28 - E039: Resumable Kaggle export prepared for the full inventory
+
+The user requested frozen baseline and H3+S1+S2 inference on all 1,627 cases at
+`00/07/10`, plus one presentation ZIP. The first notebook loaded only the final
+model, saved no native field arrays, and would reject LF on 26 of 46 source files
+whose training receipt used CRLF. The pinned Hugging Face metadata checksum and
+mesh inventory passed, with 1,620 screened-clean and seven flagged cases.
+
+The updated notebook and `scripts/kaggle_full_dataset.py` keep all six native
+prediction matrices per case, paper metrics A/B/C, the four-arc drag audit,
+cohort/shape-exposure flags, mesh hashes, and timing/memory receipts. D039:
+publish atomic ZIP shards and a compact `paper_results.zip` only after all cases
+are present; ship geometry and CFD alongside two examples and retain exact
+pinned HDF5 references for the remainder. This avoids another inference pass and
+a duplicate full-size ZIP. The local upload ZIP `transolver_kaggle_inputs.zip`
+is a session artifact (210,558,422 bytes); both checkpoint hashes match
+`artifacts/level10_val/summary.json`. Pinned source is from
+`9c02e3b84fbcaf413235d176ecf5caf2b95b8008`, with line-ending equivalence verified
+against the final-model training record. No files were uploaded.
+
+Verification: `uv run --no-sync ruff check --fix --target-version py312`,
+`uv run --no-sync ruff format --target-version py312` on the driver and notebook,
+and `uv run --no-sync ty check` on the driver with the project `src` and `scripts`
+search paths passed. A bounded CUDA BF16 smoke from the packaged runner on
+`01547` passed the saved paper tolerance for both models at all three levels;
+verified native array shapes, shard resume, CSV row counts, plots and the
+export-only partial ZIP. No full sweep, new training or reserved-test inference
+was performed locally. Next: run the two-case Kaggle pilot (`01547`, `01029`),
+then continue the descriptive run using the same precision and retained shards.
+The sweep will touch train/validation/reserved-test cases, so it is not an
+independent test; if used, report the new exposure in `paper/main.tex`.
+
+## 2026-12-28 - E040: Accept Kaggle's mounted repository and model dataset
+
+The user attached the read-only Kaggle file listing. It confirms the linked
+repository at
+`/kaggle/input/datasets/ananthakrishnan86/geometric-deep-learning-cfd/` and a
+separate extracted model-bundle dataset at
+`/kaggle/input/datasets/ananthakrishnan86/gdl-trans-h3s1s2/`. The prior notebook
+searched exclusively for a ZIP archive, so it would not find this already
+attached extracted bundle. Updated notebook setup to require/check the exact
+linked repository path, discover and validate the mounted bundle directly, and
+retain ZIP upload as a fallback. Model bundle hashes are checked before use.
+
+Verification: all notebook code cells compile; a temporary directory structured
+with the exact Kaggle paths passed the driver-path check, mounted-bundle
+integrity checks, and pinned inventory construction (`1,627` cases; `1,620`
+screened clean). Ruff check/format passed for the notebook and runner. This
+tested the local extracted equivalent, not a live Kaggle mount or GPU run. Since
+Kaggle input datasets are mounted snapshots, this local notebook update must be
+published as a new version of the repository dataset before Kaggle sees it; the
+separate model-bundle dataset need not change. Next action remains the pilot,
+with both original datasets attached.
+
+## 2026-12-28 - E041: Fix mesh identity inherited from the download path
+
+The user ran the Kaggle pilot and reported
+`ValueError: HDF5 identity or node count mismatch: 01547/00` from the
+`gdl-trans-h3s1s2/kaggle_full_dataset.py` copy. Inspection of
+`src/data/hdf5_io.py` confirms `load_airfoil_hdf5` sets `sample_id` from
+`path.parent.name`. The bundled driver downloaded to
+`temporary_meshes/<sample>_<level>.h5`, so the parent was the temporary folder,
+not the five-digit sample ID. The combined check also obscured whether identity
+or node count failed.
+
+Changed `scripts/kaggle_full_dataset.py` to stage each mesh as
+`<temporary>/<sample_id>/<level>.h5`, preserving the loader contract, and
+separated identity and node-count errors with actual/expected values. Updated
+the notebook's loader to import the runner from the linked repository dataset
+(the stack trace showed it had imported the stale runner bundled with the model
+dataset). The pinned model bundle and its source/checkpoint receipts are still
+read and hash-verified from their existing dataset; only publish a new version
+of the repository Kaggle dataset containing the corrected notebook/runner.
+
+Verification: notebook cell syntax and Ruff/format/ty passed. An offline
+temporary Kaggle-layout test resolved the exact mounted repository and model
+dataset paths, verified the model bundle hashes, constructed all 1,627 cases,
+and completed `export-only` through the newly imported repository runner. A
+local CUDA BF16 end-to-end single-case inference on `01547` loaded `00/07/10`
+from the corrected per-case directory, passed both model checkpoints against
+the saved paper pilot tolerances, and validated native IDs/counts and receipts.
+No actual Kaggle restart, full dataset sweep, or test-only claim was made. Next:
+publish the updated linked repository dataset version; rerun `MODE="pilot"` and
+confirm both `01547` and `01029` finish before changing to `MODE="full"`.
+
+## 2026-12-28 - E042: Investigate Kaggle pilot baseline drag parity
+
+The user reported pilot parity failure on baseline `01547/00`:
+`cd_pred=0.0125202` versus the paper's `0.0173127`, tolerance `0.002`.
+The run reached the parity check after publishing the pilot shard, but Kaggle's
+actual precision, GPU and other channel results were not included in the
+traceback. No full sweep should proceed until the discrepancy is understood.
+
+On the existing pinned checkpoint and local `01547/00` mesh, ran the Stage 5
+predictor on NVIDIA RTX PRO 4000 Blackwell laptop GPU, PyTorch 2.14.1+cu130,
+CUDA 13.0, `torch.set_float32_matmul_precision("highest")`. BF16 produced
+`cd_pred=0.01731266999918029`, exactly the saved paper value; FP32 produced
+`0.012520205421548351`, matching the Kaggle traceback to all displayed digits.
+BF16/FP32 volume relative L2 were `0.2773627` / `0.2749486`, respectively.
+This strongly implicates inference precision, but is not proof of the Kaggle
+setting until its runtime receipt is inspected. Previous E039/E041 pilot smoke
+tests covered BF16 only; the notebook's suggestion of FP32 on T4/P100 is not
+validated against the BF16 paper reference and may fail the gate.
+
+Decision: retain the parity gate and request the Kaggle precision/GPU and
+pilot-shard receipt. If FP32 is confirmed, select an explicitly disclosed FP32
+evaluation protocol or BF16-capable hardware before modifying the gate. A
+precision change alters the run signature; old shards must not be mixed.
+No new inference on reserved test cases, no full-dataset run, and no scientific
+conclusions from this single-case precision comparison.
+
+## 2026-12-28 - E043: Precision-matched pilot gate for Kaggle T4
+
+The user confirmed `PRECISION=fp32`, Tesla T4, native BF16 unavailable. This
+explains the E042 mismatch: the previous gate always used BF16 paper values,
+despite permitting FP32. Kept all four existing numerical tolerances unchanged.
+Generated a separate FP32 reference for validation case `01547` at `00/07/10`
+with both frozen checkpoints, conditioning `0.7`, and the same pinned Stage 5
+predictor on the RTX PRO 4000 laptop GPU, PyTorch 2.14.1+cu130, CUDA 13.0,
+FP32 matmul `highest`. The new
+`configs/kaggle_pilot_fp32_reference.json` records metrics, checkpoint hashes,
+mesh hashes/sizes/node counts, revision, commit and environment.
+
+Changed `scripts/kaggle_full_dataset.py` so BF16 still compares to the original
+paper reference, while FP32 compares to the matching FP32 reference after
+checking both checkpoint hashes, all three mesh receipts, commit, dataset
+revision, conditioning and sample identity. Missing or duplicate model/level
+rows fail explicitly. `paper_results*.zip` includes the FP32 reference and
+discloses that FP32 is a separate precision protocol. The notebook defaults to
+FP32 for the user's T4 and documents the BF16/FP32 distinction. Existing FP32
+pilot shards retain their original signature and may be reused if accessible.
+
+Verification: `uv run --no-sync ruff check --fix --target-version py312` and
+`ruff format --target-version py312` on the notebook, runner and focused test;
+`uv run --no-sync ty check` on the runner/test with project search paths; and
+`uv run --no-sync pytest -q research/transolver-mesh-robustness/tests/test_kaggle_pilot.py`
+all passed (2 tests). A full local FP32 `evaluate_case` for `01547` produced
+both model fields on all three levels and passed the new gate, provenance checks
+and native archive validation. A synthetic mounted Kaggle layout successfully
+exported the FP32 reference in its partial result ZIP. No T4 run of the updated
+gate has yet been observed; cross-GPU numerical agreement is not assumed.
+
+Important scientific limitation: precision changed more than rounding in this
+case (baseline `Cd` on `00`: BF16 `0.0173127`, FP32 `0.0125202`), so the FP32
+sweep cannot be presented as a direct reproduction of the existing BF16 paper
+metrics. Rerun the Kaggle pilot with the updated repository dataset (runner,
+notebook and FP32 reference), inspect its gate, and report precision explicitly.
+Do not run the full sweep until the pilot passes.
+
+## 2026-12-29 - E044: Baseline drag-arc audit and prose revision of the late manuscript sections
+
+**Type:** zero-training `val` diagnostic at level `07`, and user-requested manuscript edit. No training, OOD or `test` access.
+
+- **Why the audit:** the user asked for comparisons against the baseline instead of S1+H3. E034 covered only S1+H3 and S2, so baseline error cancellation was untested.
+- **Executed:** `uv run --no-sync python -B research\transolver-mesh-robustness\paper\audit_drag_arcs.py` (BF16, conditioning `0.7`, 16 `val` cases), exit `0`. Output `artifacts/level10_val/drag_arc_audit_level07.json`. The saved E034 pressure-drag errors of S1+H3 and S2 were reproduced within `1e-12`.
+
+| `val 07` medians, Baseline -> S2 | LE | mid upper | mid lower | TE |
+| --- | --- | --- | --- | --- |
+| `C_p` RMSE | `0.0728 -> 0.0299` | `0.0291 -> 0.0179` | `0.0184 -> 0.0137` | `0.0118 -> 0.0098` |
+| `\|err_Cd_p\|` (`x1e-3`) | `1.36 -> 0.92` | `0.94 -> 0.96` | `0.76 -> 0.29` | `0.18 -> 0.15` |
+
+- **Finding:** median drag error cancelled between arcs is `0.00225` for the baseline and `0.00077` for S2 (`2.9x`). S2 has lower median `C_p` error on all four arcs, but no lower drag error on the upper surface. Cancellation therefore explains only part of the baseline's lower median `|dCd|`.
+- **Relative drag error (median of `|dCd|/Cd_OF`, `07 -> 10`):** baseline `14% -> 38%`, H3 `19% -> 19%`, S1+H3 `12% -> 23%`, S2 `20% -> 31%`.
+- **Manuscript:** removed the layer-depth figure, the surface-pressure/drag figure, the arc table and panel (d) of `mesh_sweep.png`; rewrote the drag subsection, "Inference on the Finest Mesh" and "Vertical Velocity and Wall Shear" around what the plots show. The failed S2 no-regression criterion and all limitations are kept. `check_paper.py` passed (140 table cells). The PDF was not compiled here.
+- **Next exact action:** see E045.
+
+## 2026-12-29 - E045: H3 mechanism paragraph and input/output tables in the manuscript
+
+**Type:** user-requested manuscript edit; no training, inference or `test` access.
+
+- Added a short node-density argument for H3 to the wall-distance-compensated quadrature subsection. The derivation supplied by the user treats `mu = a`, which is H1; for H3 the density also cancels, but the remaining factor is `1/(sdf + delta)`. `src/models/transolver.py` confirms that slice pooling is the only operation that mixes nodes.
+- Replaced the S1 feature list by an input table (17 channels) and added an output table for all models. Both were checked against `src/physics/se2_features.py`, `src/physics/dimensionless.py` and `src/data/normalization.py`.
+- **Side check, not in the paper (16 `val` meshes, `07 -> 10`):** the normalized pooling weight of a fixed near-wall test function `exp(-sdf/0.05)` changes by a median `12.7%` with node counting, `10.5%` with raw area and `2.7%` with the H3 measure. The raw-area value is unexpectedly large; the known change in outer-domain extent between levels is a suspected cause, not verified.
+- `check_paper.py` passed. The PDF was not compiled here.
+- **Next exact action:** user replaces `main.tex` in Overleaf and reviews. The Kaggle FP32 pilot gate (E043) and the candidate freeze are still pending.
+
+## 2026-12-31 - E046: Large-scale FP32 audit (n=1,382) and grounded operator-generalization section added to manuscript
+
+**Type:** read-only verification of user-provided Kaggle FP32 archive and manuscript update; no new training or inference run here.
+
+- **Archive verified:** `C:\Users\z0054zwy\Downloads\archive\transolver_full_dataset_eval` (70 shards, single signature `b7a56f99...`, `1,382` unique complete baseline/final pairs = `85.0%` of the `1,627`-case inventory, all `fp32` on Tesla T4). Partition breakdown: `1,255` outside split, `81` train, `13` val, `33` test; `1,375` screened clean, `7` flagged.
+- **Verified key FP32 medians & win rates (`n=1,382`; non-train clean `n=1,294` virtually identical):**
+  - `vol_w` (`00 / 07 / 10`): `0.3086 -> 0.1453` (`-53%`), `0.2939 -> 0.1335` (`-55%`), `0.3854 -> 0.1264` (`-67%`), improved on `1,382/1,382` (`100%`) at every level.
+  - `u_y` (`10`): `0.2379 -> 0.0845` (`-64%`, `100%`); `wake` (`10`): `0.6306 -> 0.1694` (`-73%`, `100%`); `near_wall` (`10`): `99.6%`; `surf_w` (`10`): `0.1088 -> 0.0475` (`-56%`, `97.3%`); `wss_x` (`10`): `97.5%`.
+  - `07_vs_10` Metric B: volume drift `0.2371 -> 0.0202` (`-91%`, `100%`), surface drift `0.0779 -> 0.0173` (`-78%`, `100%`), `|dCd|` drift `0.00335 -> 0.00135` (`-60%`, `81.8%`), `|dCl|` drift `0.02918 -> 0.00263` (`-91%`, `95.2%`).
+  - Loads (`|dCd|`, `|dCl|`): on level `10`, `79.8%` (`1,103/1,382`) and `79.2%` (`1,095/1,382`) improved; on level `07`, `59.0%` (`815/1,382`) and `55.2%` (`763/1,382`).
+- **Test-exposure disclosure updated:** `paper/main.tex` now explicitly discloses in the author note, Section II-C, Section X (`Large-Scale FP32 Audit`) and Limitations that the post-hoc FP32 audit included `33` of the `40` reserved test cases and uses a different precision protocol (`fp32` vs `bf16`).
+- **Manuscript additions:**
+  - Added Section X (`Large-Scale FP32 Audit`) with `paper/figures/fp32_dataset_audit.png` (generated by `paper/make_fp32_audit_figure.py`), written semantically without decimal lists.
+  - Added Section XII (`Toward a General Mesh-Invariant Operator`) explaining why `delta = 1e-4` is chord- and regime-specific (`delta/c = 1e-4`), stating the general three-front operator recipe `mu_i = (V_i / L^d) g(x_tilde_i)`, and separating feasible few-fine-mesh calibration from unconstrained search traps (`H1` slice collapse, overfitting drag cancellation).
+  - Updated Conclusion to connect both sections cleanly.
+- **Checks:** `ruff`, `ty` and `check_paper.py` exited `0` (140 BF16 table cells verified, all figure/label/citation checks passed). PDF not compiled locally.
+- **Next exact action:** user replaces `main.tex` and uploads `figures/fp32_dataset_audit.png` (and `figures/mesh_sweep.png` if not already uploaded) in Overleaf. Multi-seed confirmation (`seeds 44, 45`) remains pending.
+
+## 2026-12-31 - E047: Abstract reframed around invariants; manuscript re-checked after the user's appendix move
+
+**Type:** manuscript edit and read-only re-analysis of the E046 archive; no training or inference run.
+
+- **User restructuring (kept):** `tab:val_progression`, `tab:ood_summary`, `fig:wss_errors` and `fig:fp32_audit` moved to an appendix; "Quantitative Summary" section removed; FP32 text condensed.
+- **Abstract, introduction, conclusion:** now led by the question of which invariants (mesh, coordinate frame, flow scale) a Transolver-based CFD AI ROM needs.
+- **Restored in the main text:** individual citations of all four appendix floats (none was cited after the move); volume win on `1,382/1,382` airfoils; load win rates in words; exploratory-cohort result; `H3+S1+S2` for fields/lift vs `H3` for drag repeatability; drift relative to the CFD floor (volume `~50x`, drag `~20x`).
+- **Corrections to E046 text:** the `7` flagged cases are part of the `1,255` outside-split cases, not additional; first cell height is `2e-5 -> 2e-6 c` (was given as `1e-6`-`1e-5`); "moderately sized domain" replaced by the dataset crop (a few chords; the CFD far field is `200c`); the few-fine-mesh workflow is now stated as untested.
+- **New FP32 checks:** Metric B volume drift is lower for the final model on `1,382/1,382` airfoils for all three mesh pairs. Median `|dCd|` on level `07` for the `13` `val` cases in FP32 is `0.00186 -> 0.00222` (still worse), so the favourable full-archive median (`0.0025 -> 0.0018`) reflects the wider sample, not precision. For incidence above `12.25` deg (`n=44`): `0.0142 -> 0.0076`.
+- **Tooling:** `paper/check_paper.py` now fails when a figure or table is never cited.
+- **Next exact action:** user replaces `main.tex` in Overleaf (and uploads `figures/fp32_dataset_audit.png` if not yet there). Seeds `44`/`45` and the candidate freeze remain pending.
 
 ## Templates for future entries - not executed events
 

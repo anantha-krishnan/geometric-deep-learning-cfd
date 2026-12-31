@@ -40,24 +40,24 @@
 % TODO(author): names, affiliation, e-mail.
 \author{Author~Name(s)%
 \thanks{Author Name(s) are with Affiliation / Engineering Research Group (e-mail: author@domain.com).}%
-\thanks{Scope: all model selection, diagnostics and reported metrics use a single training seed (43), a 16-case validation split and a 33-case exploratory suite. Results on the finest mesh (level 10) cover the validation split but not the exploratory suite. Multi-seed confirmation and held-out test evaluation of the proposed models have not been performed.}}
+\thanks{Scope: all model selection, diagnostics and primary BF16 metrics use a single training seed (43), a 16-case validation split and a 33-case exploratory suite. Results on the finest mesh (level 10) cover the validation split under BF16 and a separate descriptive FP32 audit of 1,382 airfoils that includes 33 test cases. Multi-seed confirmation and a frozen BF16 test evaluation have not been performed.}}
 
 \markboth{Preprint}{Three-Front Physical Invariance for Neural CFD Surrogates}
 
 \maketitle
 
 \begin{abstract}
-Neural PDE surrogates such as Transolver are accurate on the mesh they are trained on, but can degrade when the mesh, the flow incidence or the Reynolds number changes. We train on one mesh level (\texttt{07}, ${\sim}18$k nodes) and run inference on independently solved OpenFOAM airfoil meshes that are coarser (\texttt{00}, ${\sim}7.6$k) and up to ten times finer (\texttt{10}, ${\sim}180$k). We diagnose why accuracy degrades, and test one physically motivated change at a time. Freezing the attention slices of the training mesh removes $91$--$97\%$ of the baseline's cross-mesh load drift, which identifies density-dependent slice pooling as the dominant cause. Weighting nodes by raw cell area (\Hone) fails: it repairs the first layer, but deeper slices collapse onto a few nodes and validation loss rises by $54\%$. A wall-distance-compensated quadrature (\Hthree) avoids the collapse, flattens accuracy across meshes and cuts inconsistency between the training mesh and the finest mesh by $54$--$93\%$. Replacing Fourier coordinates with $17$ wind-aligned $SE(2)$-invariant features (\HS) halves validation loss and brings the reduction in volume inconsistency to $90\%$ relative to the baseline. Non-dimensional inputs and outputs (\HSS) lower volume error on all $16$ validation cases and reduce high-Reynolds drag error by $66\%$ relative to \HS. From the training mesh to the finest mesh, the baseline's median volume error grows by $41\%$, whereas that of \HSS{} stays at $0.12$ and is lower than the baseline's on all $16$ validation airfoils. The gains are not uniform. Median drag error on the training mesh is not improved over the baseline, high-incidence drag error increases, and \Hthree{} alone remains the most mesh-consistent model for drag. An arc-wise audit shows that part of the apparent drag regression comes from lost error cancellation, not from worse surface pressure. The final model has $12{,}800$ fewer parameters than the baseline.
+AI-based reduced-order models (AI ROMs) built on neural operators such as Transolver can replace expensive CFD runs, but they are often reliable only for the mesh, orientation and flow speed they were trained on. We ask which properties of a CFD setup such a model should be invariant to, and build these invariants into Transolver instead of adding data or capacity. Using airfoil flows solved independently on several meshes, we diagnose each failure and change one component at a time. The first invariant is the \emph{mesh}. Transolver's attention pools over nodes, so refining the mesh changes its internal state even when the flow is the same. Weighting nodes by cell area alone makes the pooling collapse onto a few nodes; compensating the area by wall distance removes most of the mesh dependence. The second is the \emph{geometric setup}: describing each node relative to the airfoil and the wind makes the model independent of the coordinate frame. The third is the \emph{flow scale}: dimensionless inputs and outputs improve accuracy across flow speeds. Trained on a single mesh level, the combined model keeps its flow-field accuracy on meshes ten times finer, where the baseline's error grows by about $40\%$. Its volume error is lower than the baseline's on all $16$ validation airfoils and on all $1{,}382$ airfoils of a larger descriptive audit. Integrated drag is the exception: it still varies with the mesh and does not improve consistently. The mesh weighting is specific to this class of flow, but the principle behind it is more general. We outline how it could be calibrated for other flows and engineering priorities with a few fine-mesh solutions, and which safeguards our failed variants suggest.
 \end{abstract}
 
 \begin{IEEEkeywords}
-Neural CFD surrogate, Transolver, mesh invariance, $SE(2)$ equivariance, dynamic similarity, aerodynamic drag, error diagnosis.
+Neural CFD surrogate, AI-based reduced-order model, Transolver, mesh invariance, $SE(2)$ equivariance, dynamic similarity, aerodynamic drag, error diagnosis.
 \end{IEEEkeywords}
 
 % =============================================================================
 \section{Introduction}
 % =============================================================================
-\IEEEPARstart{T}{ransformer} and neural-operator surrogates can predict steady Reynolds-averaged Navier--Stokes (RANS) flow fields in a fraction of a second \cite{wu2024transolver,li2023gino}. Benchmarks usually report accuracy on the discretization used for training. In engineering use, three things change at once: the mesh, the geometric setup (incidence and frame of reference), and the flow regime (speed and Reynolds number, $\Rey$).
+\IEEEPARstart{T}{ransformer} and neural-operator surrogates can predict steady Reynolds-averaged Navier--Stokes (RANS) flow fields in a fraction of a second \cite{wu2024transolver,li2023gino}. Benchmarks usually report accuracy on the discretization used for training. In engineering use, three things change at once: the mesh, the geometric setup (incidence and frame of reference), and the flow regime (speed and Reynolds number, $\Rey$). An AI ROM that is to be reused across projects should not have to relearn each of these changes from data. This raises the question that guides this paper: which invariants should be built into the model, and which parts must be adapted to the flow at hand?
 
 We study how Transolver \cite{wu2024transolver} responds to each change. Its physics-attention groups mesh nodes into learned \emph{slices}, pools each slice into a token, and applies attention between tokens. The pooling is an unweighted sum over nodes, so refining the mesh near the wall changes the tokens even when the flow is the same. In our baseline, the prediction difference between two meshes is $24$ to $52$ times larger than the corresponding difference between the CFD solutions.
 
@@ -69,15 +69,17 @@ We do not add capacity or tune hyperparameters. We first locate the cause of eac
   \item \textbf{Similarity front (\HSS).} Non-dimensional inputs and targets improve field accuracy across Reynolds numbers.
   \item \textbf{Finest-mesh test.} We run all models on meshes with ten times the training node count and show which quantities survive this refinement and which do not.
   \item \textbf{Drag audit.} An arc-wise decomposition separates real surface-pressure improvement from error cancellation in integrated drag, and we report where drag does not improve.
+  \item \textbf{Larger audit and generalization.} We check the main findings on $1{,}382$ airfoils (Section~\ref{sec:fp32_audit}), and separate what is specific to this benchmark from what could be reused to customize the model for other flows (Section~\ref{sec:outlook}).
 \end{enumerate}
 
 % =============================================================================
 \section{Data and Evaluation Protocol}
+\label{sec:data}
 % =============================================================================
 \subsection{Benchmark and Data Audit}
 We use the public Multi-Fidelity Airfoil dataset \cite{setinek2026}: $1{,}627$ steady, incompressible, two-dimensional NACA airfoil cases, each solved independently on $11$ mesh levels with OpenFOAM \cite{weller1998} \texttt{simpleFoam} and the $k$--$\omega$ SST model \cite{menter1994}. Across levels only the mesh-spacing controls change; solver, turbulence model, wall treatment and iteration budget are fixed for each case.
 
-Table~\ref{tab:mesh_roles} defines the role of each mesh level. Every model is trained on level \train{} only. All other levels are used for inference only, without retraining or adaptation. The validation split is evaluated on all four levels, with level \texttt{10}, the finest in the dataset, as the main fine mesh. The exploratory suite and the slice diagnostics use level \texttt{09} as the fine mesh. Level \texttt{10} was added after all models had been trained and played no part in their design. Figure~\ref{fig:native_meshes} shows three of the meshes for one airfoil. In all figures and tables, the training mesh is marked in \textcolor{trainmesh}{orange}.
+Table~\ref{tab:mesh_roles} defines the role of each mesh level. Every model is trained on level \train{} only. All other levels are used for inference only, without retraining or adaptation. The validation split is evaluated on all four levels, with level \texttt{10}, the finest in the dataset, as the main fine mesh. The exploratory suite and the slice diagnostics use level \texttt{09} as the fine mesh. Level \texttt{10} was added after all models had been trained and played no part in their design. A separate audit of $1{,}382$ airfoils uses levels \texttt{00}, \texttt{07} and \texttt{10} (Section~\ref{sec:fp32_audit}). Figure~\ref{fig:native_meshes} shows three of the meshes for one airfoil. In all figures and tables, the training mesh is marked in \textcolor{trainmesh}{orange}.
 
 \begin{table}[t]
   \centering
@@ -91,7 +93,7 @@ Table~\ref{tab:mesh_roles} defines the role of each mesh level. Every model is t
     \texttt{00} & Inference, coarser & 7{,}581 & 7{,}710 & All cohorts \\
     \train & \textcolor{trainmesh}{\textbf{Training}} & 18{,}027 & 18{,}244 & All cohorts \\
     \texttt{09} & Inference, finer & 52{,}079 & 52{,}544 & All cohorts \\
-    \texttt{10} & Inference, finest & 180{,}059 & 182{,}578 & Validation \\
+    \texttt{10} & Inference, finest & 180{,}059 & 182{,}578 & Val., audit \\
     \bottomrule
   \end{tabular}
 \end{table}
@@ -122,7 +124,7 @@ Volume and surface scores combine channels in physical units, so pressure domina
 \subsection{Cohorts and Data Exposure}
 Model development uses the validation split and $33$ additional cases, with shapes disjoint from all splits, in five cohorts: \texttt{high\_aoa} (incidence above $12.25^\circ$, $n=10$), \texttt{high\_re} ($\Rey>5.71\times10^6$, $n=5$), \texttt{low\_re} ($\Rey<2.14\times10^6$, $n=4$), \texttt{thick} (thickness of at least $19\%$, $n=8$) and in-range \texttt{controls} ($n=6$). Six of these cases (four \texttt{high\_aoa}, two \texttt{thick}) have comparatively large CFD differences between \texttt{07} and \texttt{09}. Because these results guided later design choices, the suite is exploratory and not an independent test.
 
-The unchanged baseline was evaluated on the $40$ test cases early in the study, and some test-adjacent metadata were later viewed. No proposed model has been evaluated on the test set, and no test result is used in this paper.
+The unchanged baseline was evaluated on the $40$ test cases early in the study, and some test-adjacent metadata were later viewed. No proposed model was evaluated on the test set under the BF16 development protocol; a separate post-hoc FP32 audit (Section~\ref{sec:fp32_audit}) includes $33$ of the $40$ test cases and is reported as descriptive evidence only.
 
 \subsection{Training}
 All models are adapted from the Transolver variant distributed with the dataset \cite{setinek2026}: $12$ layers, width $256$, $8$ heads and $256$ slices per head. They are trained on full level-\texttt{07} meshes for $10{,}000$ steps with batch size $2$, AdamW, a one-cycle schedule (peak learning rate $3\times10^{-4}$), \texttt{bf16} precision, a relative $L_2$ loss and seed $43$. Each run took between $94$ and $110$ minutes on one laptop GPU. The architecture has a mesh-level conditioning input; we keep it at its training value on every inference mesh, so the models are not told that the mesh has changed. The baseline has $9{,}298{,}869$ parameters.
@@ -130,7 +132,7 @@ All models are adapted from the Transolver variant distributed with the dataset 
 % =============================================================================
 \section{Why the Baseline Fails Across Meshes}
 % =============================================================================
-On the training mesh, the baseline reaches a volume error of $0.276$. The error rises to $0.340$ on the coarser mesh, $0.335$ on level \texttt{09} and $0.390$ on level \texttt{10} (Table~\ref{tab:mesh_levels}): refinement makes predictions worse. Between levels \texttt{07} and \texttt{10}, the volume inconsistency is $0.238$ against a CFD floor of $0.0048$ ($49\times$), and the drag inconsistency is $0.00291$ against $0.00014$ (Table~\ref{tab:val_progression}).
+On the training mesh, the baseline reaches a volume error of $0.276$. The error rises to $0.340$ on the coarser mesh, $0.335$ on level \texttt{09} and $0.390$ on level \texttt{10} (Table~\ref{tab:mesh_levels}): refinement makes predictions worse. Between levels \texttt{07} and \texttt{10}, the baseline's predictions change about $50$ times more than the CFD solutions in the volume fields and about $20$ times more in drag (Table~\ref{tab:val_progression} in Appendix~\ref{app:supporting_evidence}). The change therefore comes from the model, not from the reference solutions.
 
 We tested candidate causes on the trained baseline without retraining, using levels \texttt{00}, \texttt{07} and \texttt{09}.
 
@@ -218,7 +220,7 @@ After training, volume error is nearly the same on all four meshes ($0.292$, $0.
 \section{Front 2: Wind-Aligned Geometry}
 % =============================================================================
 \subsection{Remaining Failures of \Hthree}
-On the exploratory suite, \Hthree{} is weakest at high incidence, with $1.8$ to $7.7$ times the \texttt{controls} error in fields and lift. High $\Rey$ is second ($5\times$ in drag error) and low $\Rey$ third ($1.6\times$ in $u_x$). These errors are far larger than the CFD differences between \texttt{07} and \texttt{09}, so they are model errors. High-incidence cases are the hardest for both the baseline and \Hthree, which points to the lab-frame description of the flow. In addition, none of the $2{,}048$ slices of \Hthree{} is dominated by wake nodes at any layer.
+On the exploratory suite (Table~\ref{tab:ood_summary} in Appendix~\ref{app:supporting_evidence}), \Hthree{} is weakest at high incidence, with $1.8$ to $7.7$ times the \texttt{controls} error in fields and lift. High $\Rey$ is second ($5\times$ in drag error) and low $\Rey$ third ($1.6\times$ in $u_x$). These errors are far larger than the CFD differences between \texttt{07} and \texttt{09}, so they are model errors. High-incidence cases are the hardest for both the baseline and \Hthree, which points to the lab-frame description of the flow. In addition, none of the $2{,}048$ slices of \Hthree{} is dominated by wake nodes at any layer.
 
 \subsection{Setup-Relative Features (\texttt{S1})}
 The baseline and \Hthree{} receive eight inputs per node in the lab frame: position, freestream velocity, wall distance, wall normal and a surface flag. \texttt{S1} removes the lab-frame inputs and the Fourier embedding of the position. Each node is instead described by the $17$ quantities in Table~\ref{tab:inputs}, which do not change when airfoil and freestream are rotated or translated together.
@@ -305,7 +307,7 @@ Input and target scaling change together, so their effects cannot be separated h
 \subsection{Field Accuracy}
 \HSS{} lowers volume error on \texttt{07} from $0.167$ to $0.117$, improving $16$ of $16$ validation cases. Surface error falls from $0.058$ to $0.036$ ($13$ of $16$) and $\dCl$ from $0.019$ to $0.011$ ($12$ of $16$). Volume consistency between \texttt{07} and \texttt{10} changes little ($0.0246$ to $0.0235$, $9$ of $16$).
 
-The exploratory cohorts show the same trend (Table~\ref{tab:ood_summary}, Fig.~\ref{fig:ood_cases}). Relative to \HS, high-$\Rey$ surface-pressure error falls by $74\%$, $\dCd$ by $66\%$ and $\dCl$ by $85\%$, each on $5$ of $5$ cases. Low-$\Rey$ velocity error falls by $74\%$ on $4$ of $4$ cases.
+The exploratory cohorts support these gains. In all five cohorts, including low and high $\Rey$, \HSS{} has the lowest median error of all models in streamwise velocity, surface pressure and lift. Drag is less uniform: \HSS{} is best in three cohorts, but at high incidence it is worse than the baseline. Figure~\ref{fig:ood_cases} shows example pressure fields, and Table~\ref{tab:ood_summary} in Appendix~\ref{app:supporting_evidence} lists the cohort medians.
 
 \subsection{Scaling With Speed}
 We fit $\mathrm{RMSE}/\Uinf\propto\Uinf^{\,\bnd}$ over $15$ cases (\texttt{low\_re}, \texttt{controls}, \texttt{high\_re}); $\bnd=0$ means that relative velocity error does not depend on speed. Figure~\ref{fig:re_scaling} shows that \texttt{S2} changes the slope from $-0.612$ to $+0.079$. The baseline was already nearly flat ($-0.076$). The low-speed penalty appeared with \Hthree{} and \HS, and \texttt{S2} removes it while lowering the error level at all speeds. The benefit is specific to the channel: the slope for field $C_p$ moves away from zero, from $+0.058$ to $+0.321$. These fits use few cases with varying shape and incidence and are descriptive only.
@@ -320,13 +322,13 @@ We fit $\mathrm{RMSE}/\Uinf\propto\Uinf^{\,\bnd}$ over $15$ cases (\texttt{low\_
 \begin{figure}[t]
   \centering
   \includegraphics[width=\columnwidth]{exploratory_cases.png}
-  \caption{Pressure error on mesh \texttt{07} for one case from each of four exploratory cohorts. Individual examples, not cohort statistics; the cohort medians are in Table~\ref{tab:ood_summary}.}
+  \caption{Pressure error on mesh \texttt{07} for one case from each of four exploratory cohorts. These are individual examples, not cohort statistics; the cohort medians are in Table~\ref{tab:ood_summary}.}
   \label{fig:ood_cases}
 \end{figure}
 
 \subsection{Drag: What Improved and What Did Not}
 \label{sec:drag}
-Drag is the one quantity for which better flow fields do not translate directly into a better result. On the training mesh, \HSS{} is closer to the CFD drag than the baseline on $9$ of $16$ airfoils, but its median error is higher (Table~\ref{tab:mesh_levels}). At high incidence the increase is clearer (Table~\ref{tab:ood_summary}). Drag error also rose relative to \HS, so \texttt{S2} did not meet the criterion we had set before training, that it cause no material regression. We found no implementation or numerical-precision error that explains this.
+Drag is the one quantity for which better flow fields do not translate directly into a better result. On the training mesh, \HSS{} is closer to the CFD drag than the baseline on $9$ of $16$ airfoils, but its median error is higher (Table~\ref{tab:mesh_levels}). In the exploratory suite, the increase is clearer at high incidence (Table~\ref{tab:ood_summary}). Drag error also rose relative to \HS, so \texttt{S2} did not meet the criterion we had set before training, that it cause no material regression. We found no implementation or numerical-precision error that explains this.
 
 Part of the explanation lies in how drag is formed. It is a sum over the whole surface, so an error that raises drag at the nose can be hidden by one that lowers it further back. To see behind the total, we split the surface into four arcs: the leading edge ($x<0.05c$), the trailing edge ($x>0.90c$), and the upper and lower surfaces between them. We then compared the baseline and \HSS{} with the CFD on each arc. The median surface-pressure error of \HSS{} is lower on all four arcs, and at the leading edge it is less than half of the baseline's. In the baseline, however, about three times as much of the arc-wise drag error cancels in the total. The baseline's drag is therefore competitive partly because its errors offset each other, not because its surface pressure is more accurate.
 
@@ -345,6 +347,8 @@ The proposed changes act on this curve one after the other. \Hthree{} removes th
 \textbf{Drag improves on the finest mesh but still depends on the mesh.} Drag errors look small in Fig.~\ref{fig:mesh_sweep}(c) only because the drag coefficient itself is about $0.01$. Relative to the CFD drag of each airfoil, the baseline is typically off by $14\%$ on the training mesh and by $38\%$ on the finest mesh. On the finest mesh, all three proposed models have a lower median error than the baseline, and each is better on $12$ of $16$ airfoils.
 
 The proposed models differ in how they get there. \Hthree{} is the steadiest: it is typically off by $19\%$ on both meshes, so its error hardly depends on resolution. \HSS{} has the best flow fields, but its drag curve is not flat. Its typical error grows from $20\%$ to $31\%$, and on levels \texttt{07} and \texttt{09} its median is above the baseline's. Under refinement, its predicted drag rises for some airfoils and falls for others, so a constant correction would not remove the drift. Airfoil \texttt{01547}, used in our illustrations, is one of the most affected: \HSS{} matches its drag closely on the training mesh but overpredicts it by $30\%$ on the finest mesh, even though its flow field looks the same on both. Accurate flow fields therefore do not guarantee accurate drag on an unseen mesh.
+
+\textbf{Which model to use depends on the purpose.} For flow fields, surface pressure and lift, \HSS{} is the best choice. If drag must be repeatable when the mesh changes, \Hthree{} is the better one: its predicted drag changes least between meshes, both on the validation airfoils (Table~\ref{tab:val_progression}) and in every exploratory cohort (Table~\ref{tab:ood_summary}).
 
 \begin{figure*}[t]
   \centering
@@ -380,7 +384,7 @@ The proposed models differ in how they get there. \Hthree{} is the steadiest: it
 % =============================================================================
 \textbf{Vertical velocity follows the pattern of $u_x$.} Figure~\ref{fig:uy_errors} shows the same sequence as Fig.~\ref{fig:ux_errors}. The baseline and \Hthree{} show strong bands above and below the leading edge and striping elsewhere, on all three meshes. Both disappear with the wind-aligned features, and the error that remains is weak and smooth. The cohort agrees with this picture: \HSS{} has less than half of the baseline's median error on every mesh level, and it is better on every validation airfoil.
 
-\textbf{Wall shear is different, and shows what mesh consistency does and does not mean.} On the training mesh there is no overall gain. The streamwise component is slightly less accurate with \HSS{} than with the baseline, while the transverse component is more accurate. The benefit appears when the mesh changes. On the finest mesh, the baseline's streamwise error more than doubles, whereas that of \HSS{} stays close to its training-mesh level and is about half of the baseline's. In Fig.~\ref{fig:wss_errors}, this is visible as the baseline curve separating from the others over most of the chord on the finest mesh. No model is best at every position.
+\textbf{Wall shear is different, and shows what mesh consistency does and does not mean.} On the training mesh there is no overall gain. The streamwise component is slightly less accurate with \HSS{} than with the baseline, while the transverse component is more accurate. The benefit appears when the mesh changes: on the finest mesh, the baseline's streamwise error more than doubles, whereas that of \HSS{} stays close to its training-mesh level. Figure~\ref{fig:wss_errors} in Appendix~\ref{app:supporting_evidence} shows this along the chord for one airfoil. No model is best at every position.
 
 Low drift must not be mistaken for accuracy here. When the near-wall cells are refined, the CFD wall shear itself changes, by about as much as the baseline's prediction does. The predictions of the proposed models barely change. They are stable, but they do not follow this real effect of near-wall resolution.
 
@@ -391,17 +395,54 @@ Low drift must not be mistaken for accuracy here. When the near-wall cells are r
   \label{fig:uy_errors}
 \end{figure*}
 
-\begin{figure*}[t]
-  \centering
-  \includegraphics[width=\textwidth]{wall_shear_errors.png}
-  \caption{Absolute wall-shear error along the chord on airfoil \texttt{01547}, averaged over $40$ chordwise bins and both surfaces, for the coarsest inference mesh, the training mesh and the finest inference mesh. Top: streamwise component. Bottom: transverse component. No model is best everywhere.}
-  \label{fig:wss_errors}
-\end{figure*}
+% =============================================================================
+\section{Large-Scale FP32 Audit}
+\label{sec:fp32_audit}
+% =============================================================================
+To test whether the validation trends hold across the wider dataset, we ran the frozen baseline and \HSS{} checkpoints on $1{,}382$ airfoils ($85\%$ of the $1{,}627$-case inventory) across levels \texttt{00}, \train{} and \texttt{10}. Two caveats apply. First, this sweep ran on a Tesla~T4 GPU in \texttt{fp32} rather than the \texttt{bf16} protocol used above; because precision changes individual drag predictions noticeably, it is a descriptive large-sample audit and not a direct replacement for the \texttt{bf16} tables. Second, it is not an independent test: $1{,}255$ airfoils lie outside the original split, but $81$ are training, $13$ validation and $33$ test cases. Seven of the airfoils outside the split are the failed CFD cases described in Section~\ref{sec:data}. Excluding the training and failed cases ($n=1{,}294$) leaves the conclusions and medians essentially unchanged.
+
+\textbf{The field results hold at scale.} \HSS{} has a lower volume error than the baseline on every one of the $1{,}382$ airfoils, on all three meshes, and its volume predictions also change less between meshes on every airfoil (Fig.~\ref{fig:fp32_audit} in Appendix~\ref{app:supporting_evidence}). The baseline again loses accuracy on the finest mesh, while \HSS{} does not. On that mesh, near-wall, surface and wall-shear errors are lower on almost all airfoils.
+
+\textbf{Drag and lift improve for most airfoils, not for all.} On the finest mesh, about four in five airfoils improve; on the training mesh, it is only slightly more than half. Unlike in the smaller cohorts, the median drag error of \HSS{} is below the baseline's on every mesh, also for airfoils at high incidence. This comes from the wider sample rather than from the change in precision: for the $13$ validation airfoils in this audit, the median drag error on the training mesh is still higher than the baseline's. Drag gains therefore depend on the airfoil, and integrated loads remain the least reliable output.
 
 % =============================================================================
-\section{Quantitative Summary}
+\section{Limitations}
 % =============================================================================
-Tables~\ref{tab:mesh_levels}, \ref{tab:val_progression} and~\ref{tab:ood_summary} collect the cohort results. The exploratory suite uses level \texttt{09} as the fine inference mesh. For volume fields, surface pressure and lift, \HSS{} is the best variant on validation. For drag consistency, \Hthree{} is the best, on validation and in every exploratory cohort. The choice between them depends on whether field accuracy or drag repeatability across meshes matters more.
+\begin{itemize}
+  \item \textbf{One seed.} Every model was trained once. Differences between variants include training variability that we have not measured. Runs with seeds 44 and 45 are planned.
+  \item \textbf{Development data and test exposure.} The validation and exploratory cases guided the design. Because the post-hoc \texttt{fp32} audit included $33$ of the $40$ test cases (in addition to the earlier baseline test run, metadata exposure and one training-set shape alias), the original test split is no longer untouched. Independent confirmation therefore requires new seeds and a fresh held-out evaluation.
+  \item \textbf{Precision sensitivity.} Switching inference from \texttt{bf16} to \texttt{fp32} changed individual drag predictions noticeably, so results from the two precisions cannot be mixed directly.
+  \item \textbf{Finest mesh.} In the main \texttt{bf16} evaluation, the exploratory suite and the slice diagnostics were not run on level \texttt{10}, so those results extend only to level \texttt{09}. The larger audit covers level \texttt{10} but only for the baseline and \HSS.
+  \item \textbf{Drag at high incidence.} This is the main open problem: in the exploratory suite, neither accuracy nor mesh consistency of drag improves over \Hthree{} there (Section~\ref{sec:drag}).
+  \item \textbf{Scope.} The study covers steady, incompressible, two-dimensional flow at $\Rey$ between $2$ and $6$ million, one architecture and one training mesh level. Separated, unsteady or three-dimensional flows were not tested, and we did not compare against other architectures.
+\end{itemize}
+
+% =============================================================================
+\section{Toward a General Mesh-Invariant Operator}
+\label{sec:outlook}
+% =============================================================================
+Although \Hthree{} removes node density from slice pooling in this benchmark, the specific weight $\mu_i = a_i / (\sdf_i + 10^{-4})$ is not a universal constant of CFD. Because $\sdf$ has units of length and our airfoil chord is fixed at $c=1$, $\delta = 10^{-4}$ is implicitly a chord-normalized scale ($\delta/c = 10^{-4}$) that sits between the first cell height at the wall ($y_1/c$ from $2\times10^{-5}$ on the coarsest to $2\times10^{-6}$ on the finest mesh) and the boundary-layer thickness at $\Rey \sim 10^6$. It also relies on the extent of the data: the dataset crops each CFD solution to a few chords around the airfoil, and this crop is all the model sees. Outside that regime, we expect a fixed value to fail for geometric reasons: on coarser wall-function meshes ($y_1/c > \delta/c$) it creates a spike on surface nodes; on much larger outer domains or in 3D, where far-field volume grows faster with distance, a $1/\sdf$ weight is diluted by the far field; and weighting solely by wall distance ignores off-wall structures such as wakes (where \Hthree{} formed no wake-dominated slices) or shock waves.
+
+What should carry over is the three-front recipe itself: place nodes in a setup-relative frame (\texttt{S1}) so rigid motion of the whole setup drops out, express inputs and targets in dimensionless variables (\texttt{S2}) so that size and speed enter only through the Reynolds number, and pool with a continuous physical quadrature
+\begin{equation}
+  \mu_i = \frac{V_i}{L^d}\, g(\tilde{\mathbf{x}}_i), \qquad \sum_i \mu_i = 1,
+  \label{eq:general_operator}
+\end{equation}
+where cell area or volume $V_i$ cancels node density $\rho(\mathbf{x})$ in dimension $d$, $L$ is the characteristic length and $g(\tilde{\mathbf{x}})$ is a smooth physical-space weight matched to the flow under study (for example, weighting both the boundary layer and the wind-aligned wake, or using a steeper decay in 3D).
+
+For engineering use, this suggests a workflow for customizing an AI ROM without a large fine-mesh training set. We have not tested it; it combines elements that were each examined separately in this study. The idea is to train primarily on a library of medium meshes supplemented by a small number of paired fine-mesh solutions. Because the setup frame and dimensionless scaling already account for orientation and speed, those few fine-mesh pairs would only have to support a low-dimensional calibration---selecting $\delta/c$ and region weights in $g(\tilde{\mathbf{x}})$ with the same cheap zero-training screen used for \Hthree{}, penalizing deep-layer token drift between paired meshes to address the layers 8--10 drag sensitivity, and supervising integrated loads or near-wall resolution shifts where needed. Letting an engineer declare a region emphasis (such as boundary layer and loads versus wake) before training would fit the same scheme, because it only adjusts $g(\tilde{\mathbf{x}})$ and the training loss weights.
+
+Our failure cases also show what would hurt rather than help. Treating region emphasis as an unconstrained search or a post-hoc slider without retraining can recreate the collapse of \Hone{} by starving the near-wall region or allowing extreme weight ratios, and tuning flexible parameters freely on only a few fine meshes risks overfitting drag error cancellation. Any practical operator calibration must therefore enforce hard guardrails on weight dynamic range, minimum region shares and deep-layer effective support $\Neff$.
+
+% =============================================================================
+\section{Conclusion}
+% =============================================================================
+We asked which invariants a Transolver-based AI ROM for CFD should have. On this benchmark, three matter: independence from the mesh, from the coordinate frame and from the flow scale. The mesh sensitivity of Transolver comes mainly from slice pooling that depends on node density. Physical area weighting alone does not fix it, because the range of cell areas makes deep slices collapse onto a few nodes. Compensating area by wall distance does, and gives the most mesh-consistent drag. Wind-aligned features and non-dimensional variables then provide most of the accuracy gain: volume error on the training mesh falls from $0.276$ to $0.117$, and volume inconsistency falls by $90\%$. This field accuracy is retained on meshes ten times finer than the training mesh (Section~\ref{sec:finest}), where the baseline's error grows by $41\%$, and holds across $1{,}382$ airfoils in our descriptive \texttt{fp32} audit (Section~\ref{sec:fp32_audit}). Drag accuracy does not follow automatically: it still changes with the mesh, and the arc-wise audit shows why integrated coefficients alone can mislead when models are compared. Multi-seed confirmation and the guardrail-constrained operator calibration outlined in Section~\ref{sec:outlook} are the natural next steps.
+
+\appendices
+\section{Supporting Quantitative Evidence}
+\label{app:supporting_evidence}
+This appendix collects the detailed results behind the main text: validation loss, lift and cross-mesh consistency (Table~\ref{tab:val_progression}), the exploratory suite, which uses level \texttt{09} as its fine mesh (Table~\ref{tab:ood_summary}), wall shear along the chord (Fig.~\ref{fig:wss_errors}) and the large-scale \texttt{fp32} audit (Fig.~\ref{fig:fp32_audit}). The limitations on cohort size, precision and test exposure stated in the main text apply here as well.
 
 \begin{table*}[t]
   \centering
@@ -475,21 +516,19 @@ Tables~\ref{tab:mesh_levels}, \ref{tab:val_progression} and~\ref{tab:ood_summary
   \end{tabular}
 \end{table*}
 
-% =============================================================================
-\section{Limitations}
-% =============================================================================
-\begin{itemize}
-  \item \textbf{One seed.} Every model was trained once. Differences between variants include training variability that we have not measured. Runs with seeds 44 and 45 are planned.
-  \item \textbf{Development data.} The validation and exploratory cases guided the design. A single evaluation of a frozen model on the $40$ test cases is still required. That test set is not pristine, given the exposure described above and one shape alias with the training set.
-  \item \textbf{Finest mesh.} The exploratory suite and the slice diagnostics were not run on level \texttt{10}, so those results extend only to level \texttt{09}.
-  \item \textbf{Drag at high incidence.} This is the main open problem: neither accuracy nor mesh consistency of drag improves over \Hthree{} there (Section~\ref{sec:drag}).
-  \item \textbf{Scope.} The study covers steady, incompressible, two-dimensional flow at $\Rey$ between $2$ and $6$ million, one architecture and one training mesh level. Separated, unsteady or three-dimensional flows were not tested, and we did not compare against other architectures.
-\end{itemize}
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{wall_shear_errors.png}
+  \caption{Absolute wall-shear error along the chord on airfoil \texttt{01547}, averaged over $40$ chordwise bins and both surfaces, for the coarsest inference mesh, the training mesh and the finest inference mesh. Top: streamwise component. Bottom: transverse component. No model is best everywhere.}
+  \label{fig:wss_errors}
+\end{figure*}
 
-% =============================================================================
-\section{Conclusion}
-% =============================================================================
-The mesh sensitivity of Transolver on this benchmark comes mainly from slice pooling that depends on node density. Physical area weighting alone does not fix it, because the range of cell areas makes deep slices collapse onto a few nodes. Compensating area by wall distance does, and gives the most mesh-consistent drag. Wind-aligned features and non-dimensional variables then provide most of the accuracy gain: volume error on the training mesh falls from $0.276$ to $0.117$, and volume inconsistency falls by $90\%$. This field accuracy is retained on meshes ten times finer than the training mesh (Section~\ref{sec:finest}), where the baseline's error grows by $41\%$. Drag accuracy does not follow automatically: it still changes with the mesh, and the arc-wise audit shows why integrated coefficients alone can mislead when models are compared. The next steps are multi-seed confirmation, a single held-out evaluation, and a remedy for the slice drift that limits drag consistency.
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{fp32_dataset_audit.png}
+  \caption{Descriptive \texttt{fp32} audit of the baseline and \HSS{} across $1{,}382$ airfoils ($85\%$ of the dataset). (a)~Median volume (solid) and surface (dashed) error across coarsest, training and finest meshes. (b)~Level-\texttt{10} volume error for every airfoil; all $1{,}382$ points lie below the diagonal. (c)~Share of airfoils on which \HSS{} improves over the baseline; green marks $\ge 95\%$, orange marks lower rates on integrated loads.}
+  \label{fig:fp32_audit}
+\end{figure*}
 
 \begin{thebibliography}{1}
 

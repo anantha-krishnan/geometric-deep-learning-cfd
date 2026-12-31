@@ -40,6 +40,8 @@ def check_structure(text: str) -> None:
     labels = Counter(re.findall(r"\\label\{([^}]+)\}", body))
     refs = set(re.findall(r"\\(?:eq)?ref\{([^}]+)\}", body))
     assert max(labels.values()) == 1 and refs <= set(labels), refs - set(labels)
+    uncited = {x for x in labels if x.startswith(("fig:", "tab:"))} - refs
+    assert not uncited, f"floats never cited in the text: {uncited}"
     cites = {
         key
         for group in re.findall(r"\\cite\{([^}]+)\}", body)
