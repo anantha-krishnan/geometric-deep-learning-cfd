@@ -35,37 +35,38 @@
 
 \begin{document}
 
-\title{Three-Front Physical Invariance for Neural CFD Surrogates: Mesh Quadrature, Wind Alighend Setup, and Non-Dimensional Scaling in Transolver}
+\title{A Study of Physical Invariance in AI Surrogate Modeling for 2D Airfoil RANS: Mesh-Quadrature Slice Pooling, Wind-Aligned Airfoil-Relative Setup, and Non-Dimensional Scaling in Transolver}
 
 % TODO(author): names, affiliation, e-mail.
-\author{Author~Name(s)%
-\thanks{Author Name(s) are with Affiliation / Engineering Research Group (e-mail: author@domain.com).}%
-\thanks{Scope: all model selection, diagnostics and primary BF16 metrics use a single training seed (43), a 16-case validation split and a 33-case exploratory suite. Results on the finest mesh (level 10) cover the validation split under BF16 and a separate descriptive FP32 audit of 1,382 airfoils that includes 33 test cases. Multi-seed confirmation and a frozen BF16 test evaluation have not been performed.}}
+\author{A S Ananthakrishnan, as.ananthakrishnan@siemens.com 
+%\thanks{Author Name(s) are with Affiliation / Engineering Research Group (e-mail: author@domain.com).}
+%\thanks{Scope: all model selection, diagnostics and primary BF16 metrics use a single training seed (43), a 16-case validation split and a 33-case exploratory suite. Results on the finest mesh (level 10) cover the validation split under BF16 and a separate descriptive FP32 audit of 1,382 airfoils that includes 33 test cases. Multi-seed confirmation and a frozen BF16 test evaluation have not been performed.}
+}
 
-\markboth{Preprint}{Three-Front Physical Invariance for Neural CFD Surrogates}
+%\markboth{Preprint}{Three-Front Physical Invariance for Neural CFD Surrogates}
 
 \maketitle
 
 \begin{abstract}
-AI-based reduced-order models (AI ROMs) built on neural operators such as Transolver can replace expensive CFD runs, but they are often reliable only for the mesh, orientation and flow speed they were trained on. This work tries to identify the invariants that can be imbibed into the Transolver during the training phase instead of adding data or capacity. Using the published Multi-fidelity Airfoil Dataset where flows are solved independently on several meshes, we diagnose each failure and improve one component at a time to arrive at a final solution. The first invariant is the \emph{mesh}. Transolver's attention pools over nodes, so refining the mesh changes its internal state even when the flow is the same. Weighting nodes by cell area alone makes the pooling collapse onto a few nodes; compensating the area by wall distance removes most of the mesh dependence. The second is the \emph{geometric setup}: describing each node relative to the airfoil and the wind makes the model independent of the coordinate frame. The third is the \emph{flow scale}: dimensionless inputs and outputs improve accuracy across flow speeds. Trained on a single mesh level, the combined model keeps its flow-field accuracy on meshes ten times finer, where the original Transolver's (baseline) error grows by about $40\%$. The volume error is lower than the baseline's on all $1{,}382$ airfoils of a larger descriptive audit. Integrated drag is the exception: it still varies with the mesh and does not improve consistently. The mesh weighting is specific to this class of flow, but we have attempted to generalise the principle behind it. We outline how it could be calibrated for other flows and engineering priorities with a few fine-mesh solutions, and which safeguards our failed variants suggest.
+AI-based reduced-order models (AI ROMs) built on neural operators such as Transolver can replace expensive CFD runs, but they are often reliable only for the mesh, orientation and flow speed they were trained on. This work tries to identify the invariants that can be imbibed into the Transolver during the training phase instead of adding data or capacity. Using the published Multi-fidelity Airfoil Dataset where flows are solved independently on several meshes, we diagnose each failure and improve one component at a time to arrive at a final solution. The first invariant is the \emph{mesh}. Transolver's attention pools over nodes, so refining the mesh changes its internal state even when the flow is the same. Weighting nodes by cell area alone makes the pooling collapse onto a few nodes; compensating the area by wall distance removes most of the mesh dependence. The second is the \emph{geometric setup}: describing each node relative to the airfoil and the wind makes the model independent of the coordinate frame created through continous sine cos embedding inspired from the original transformer architecture. The third is the \emph{flow scale}: dimensionless inputs and outputs improve accuracy across flow speeds. Trained on a single mesh level, the combined model keeps its flow-field accuracy on meshes ten times finer, where the original Transolver's (baseline) error grows by about $40\%$. The volume error is lower than the baseline's on all $1{,}382$ airfoils of a larger descriptive audit. Integrated drag is the exception: it still varies with the mesh and does not improve consistently. The mesh weighting is specific to this class of flow, but we have attempted to generalise the principle behind it. We outline how this along with few fine-mesh solutions could be calibrated for other flows and engineering priorities, and the safeguards that came out through the failed variants from this study.
 \end{abstract}
 
 \begin{IEEEkeywords}
-Neural CFD surrogate, AI-based reduced-order model, Transolver, mesh invariance, $SE(2)$ equivariance, dynamic similarity, aerodynamic drag, error diagnosis.
+Neural CFD surrogate, AI-based reduced-order model, Transolver, mesh invariance, wind frame of reference equivariance, dynamic similarity, aerodynamic drag, error diagnosis.
 \end{IEEEkeywords}
 
 % =============================================================================
 \section{Introduction}
 % =============================================================================
-\IEEEPARstart{T}{ransformer} and neural-operator surrogates can predict steady Reynolds-averaged Navier--Stokes (RANS) flow fields in a fraction of a second \cite{wu2024transolver,li2023gino}. Benchmarks usually report accuracy on the discretization used for training. In engineering, few things can change: the mesh, the geometric setup (incidence and frame of reference), and the flow regime (speed and Reynolds number, $\Rey$). An AI ROM that is to be reused across projects should not have to relearn each of these changes from data. This raises the question that guides this paper: which invariants should be built into the model, and which parts must be adapted to the flow at hand?
+\IEEEPARstart{T}{ransformer} and neural-operator surrogates can predict steady Reynolds-averaged Navier--Stokes (RANS) flow fields in a fraction of a second \cite{wu2024transolver,li2023gino}. Benchmarks usually report accuracy on the discretization used for training. In practical engineering, few of the things that can change are: the mesh, the geometric setup (incidence and frame of reference), and the flow regime (speed and Reynolds number, $\Rey$). An AI ROM that is to be reused across projects should not have to relearn each of these changes from data. This raises the question that guides this paper: which invariants should be built into the model, and which parts must be adapted to the flow at hand?
 
 We study how Transolver \cite{wu2024transolver} responds to each change. Its physics-attention groups mesh nodes into learned \emph{slices}, pools each slice into a token, and applies attention between tokens. The pooling is an unweighted sum over nodes, so refining the mesh near the wall changes the tokens even when the flow is the same. In our baseline, the prediction difference between two meshes is $24$ to $52$ times larger than the corresponding difference between the CFD solutions.
 
-We do not add capacity or tune hyperparameters. We first locate the cause of each failure with experiments that need no retraining, then change one component and compare against predeclared criteria. We call the original baseline Transolver. The unsuccessful variants \Hone{} (area-only quadrature) and \Htwo{} (lower-frequency positional encoding) informed the design of \Hthree{} (wall-distance-compensated mesh quadrature). The names \HS{} and \HSS{} denote cumulative models: \HS{} adds wind-frame features (\texttt{WindFrame}) to \Hthree, and \HSS{} adds non-dimensional inputs and targets (ND) to \HS. The contributions are:
+We do not add capacity or tune hyperparameters. We first locate the cause of each failure with experiments that need no retraining, then change one component and compare against predeclared criteria. We call the original Transolver as baseline. The unsuccessful variants \Hone{} (area-only quadrature) and \Htwo{} (lower-frequency positional encoding) informed the design of \Hthree{} (wall-distance-compensated mesh quadrature). The names \HS{} and \HSS{} denote cumulative models: \HS{} adds wind-frame features (\texttt{WindFrame}) to \Hthree, and \HSS{} adds non-dimensional inputs and targets (ND) to \HS. The contributions are:
 \begin{enumerate}
   \item \textbf{Diagnosis.} A frozen-slice counterfactual attributes $91$--$97\%$ of cross-mesh load drift and $41$--$56\%$ of volume drift to slice pooling. Layer-wise measurements explain why the obvious correction, area weighting, fails.
   \item \textbf{Mesh front (\Hthree).} A parameter-free, wall-distance-compensated quadrature gives nearly mesh-independent accuracy and the lowest cross-mesh drag drift of all variants.
-  \item \textbf{Geometry front (\HS).} Wind-aligned, setup-relative features give rotation and translation equivariance by construction, remove visible Fourier striping, and halve validation loss.
+  \item \textbf{Geometry front (\HS).} Wind-aligned  setup relative features give rotation and translation equivariance by construction, remove visible Fourier striping due to the high frequency positional embeddings, and halve validation loss.
   \item \textbf{Similarity front (\HSS).} Non-dimensional inputs and targets improve field accuracy across Reynolds numbers.
   \item \textbf{Finest-mesh test.} We run all models on meshes with ten times the training node count and show which quantities survive this refinement and which do not.
   \item \textbf{Drag audit.} An arc-wise decomposition separates real surface-pressure improvement from error cancellation in integrated drag, and we report where drag does not improve.
@@ -77,7 +78,7 @@ We do not add capacity or tune hyperparameters. We first locate the cause of eac
 \label{sec:data}
 % =============================================================================
 \subsection{Benchmark and Data Audit}
-We use the public Multi-Fidelity Airfoil dataset \cite{setinek2026}: $1{,}627$ steady, incompressible, two-dimensional NACA airfoil cases, each solved independently on $11$ mesh levels with OpenFOAM \cite{weller1998} \texttt{simpleFoam} and the $k$--$\omega$ SST model \cite{menter1994}. Mesh resolution changes over 11 (0-10) levels. Solver, turbulence model, wall treatment and iteration budget are constant.
+We use the public Multi-Fidelity Airfoil dataset \cite{setinek2026}: $1{,}627$ steady, incompressible, two-dimensional NACA airfoil cases, each solved independently on $11$ mesh levels with OpenFOAM \texttt{simpleFoam} and the $k$--$\omega$ SST model. Mesh resolution changes over 11 (0-10) levels. Solver, turbulence model, wall treatment and iteration budget are constant.
 
 Table~\ref{tab:mesh_roles} defines the role of each mesh level. Every model is trained on level \train{} only. All other levels are used for inference only, without retraining or adaptation. The validation split is evaluated on all four levels, with level \texttt{10}, the finest in the dataset, as the main fine mesh. The exploratory suite and the slice diagnostics use level \texttt{09} as the fine mesh. Level \texttt{10} was added after all models had been trained and played no part in their design. A separate audit of $1{,}382$ airfoils uses levels \texttt{00}, \texttt{07} and \texttt{10} (Section~\ref{sec:fp32_audit}). Figure~\ref{fig:native_meshes} shows three of the meshes for one airfoil. In all figures and tables, the training mesh is marked in \textcolor{trainmesh}{orange}.
 
@@ -88,12 +89,19 @@ Table~\ref{tab:mesh_roles} defines the role of each mesh level. Every model is t
   \setlength{\tabcolsep}{4pt}
   \begin{tabular}{@{}llrrl@{}}
     \toprule
-    Level & Role & Mean nodes & Airfoil \texttt{01547} & Evaluated on \\
-    \midrule
-    \texttt{00} & Inference, coarser & 7{,}581 & 7{,}710 & All cohorts \\
-    \train & \textcolor{trainmesh}{\textbf{Training}} & 18{,}027 & 18{,}244 & All cohorts \\
-    \texttt{09} & Inference, finer & 52{,}079 & 52{,}544 & All cohorts \\
-    \texttt{10} & Inference, finest & 180{,}059 & 182{,}578 & Val., audit \\
+    Level & Role & Mean nodes %& Airfoil \texttt{01547}
+    & Evaluated on \\
+    %\midrule
+    \texttt{00} & Inference, coarser & 7{,}581 
+    %7{,}710
+    & All cohorts \\
+    \train & \textcolor{trainmesh}{\textbf{Training}} & 18{,}027 
+    %18{,}244
+    & All cohorts \\
+    \texttt{09} & Inference, finer & 52{,}079 %52{,}544 
+    & All cohorts \\
+    \texttt{10} & Inference, finest & 180{,}059 %182{,}578 
+    & Val., audit \\
     \bottomrule
   \end{tabular}
 \end{table}
@@ -419,7 +427,7 @@ Our failure cases also show what would hurt rather than help. Treating region em
 % =============================================================================
 \section{Conclusion}
 % =============================================================================
-We asked which invariants a Transolver-based AI ROM for CFD should have. On this benchmark, three matter: independence from the mesh, from the coordinate frame and from the flow scale. The mesh sensitivity of Transolver comes mainly from slice pooling that depends on node density. Physical area weighting alone does not fix it, because the range of cell areas makes deep slices collapse onto a few nodes. Compensating area by wall distance does, and gives the most mesh-consistent drag. Wind-aligned features and non-dimensional variables then provide most of the accuracy gain: volume error on the training mesh falls from $0.276$ to $0.117$, and volume inconsistency falls by $90\%$. This field accuracy is retained on meshes ten times finer than the training mesh (Section~\ref{sec:finest}), where the baseline's error grows by $41\%$, and holds across $1{,}382$ airfoils in our descriptive \texttt{fp32} audit (Section~\ref{sec:fp32_audit}). Drag accuracy does not follow automatically: it still changes with the mesh, and the arc-wise audit shows why integrated coefficients alone can mislead when models are compared. Multi-seed confirmation and the guardrail-constrained operator calibration outlined in Section~\ref{sec:outlook} are the natural next steps.
+A study of invariants for a Transolver-based AI ROM using 2D RANS dataset was conducted. On this benchmark, three things mattered alrgely: independence from the mesh, from the coordinate frame and from the flow scale. The mesh sensitivity of Transolver comes mainly from slice pooling that depends on node density. Physical area weighting alone does not fix it, because the range of cell areas makes deep slices collapse onto a few nodes. Compensating area by wall distance does, and gives the most mesh-consistent drag. Wind-aligned features and non-dimensional variables then provide most of the accuracy gain: volume error on the training mesh falls from $0.276$ to $0.117$, and volume inconsistency falls by $90\%$. This field accuracy is retained on meshes ten times finer than the training mesh (Section~\ref{sec:finest}), where the baseline's error grows by $41\%$, and holds across $1{,}382$ airfoils in our descriptive \texttt{fp32} audit (Section~\ref{sec:fp32_audit}). Drag accuracy does not follow automatically: it still changes with the mesh, and the arc-wise audit shows why integrated coefficients alone can mislead when models are compared.
 
 \appendices
 \section{Supporting Quantitative Evidence}
@@ -522,12 +530,6 @@ Z.~Li, N.~B. Kovachki, C.~Choy, B.~Li, J.~Kossaifi, S.~P. Otta, M.~A. Nabian, M.
 
 \bibitem{setinek2026}
 P.~Setinek, F.~Paischer, N.~Thuerey, J.~Brandstetter, and F.~Koehler, ``Compute-optimal data scaling for neural surrogates via multi-fidelity training,'' in \emph{Adv. Neural Inf. Process. Syst. (NeurIPS)}, 2026, arXiv:2610.17221.
-
-\bibitem{weller1998}
-H.~G. Weller, G.~Tabor, H.~Jasak, and C.~Fureby, ``A tensorial approach to computational continuum mechanics using object-oriented techniques,'' \emph{Comput. Phys.}, vol.~12, no.~6, pp. 620--631, 1998.
-
-\bibitem{menter1994}
-F.~R. Menter, ``Two-equation eddy-viscosity turbulence models for engineering applications,'' \emph{AIAA J.}, vol.~32, no.~8, pp. 1598--1605, 1994.
 
 \bibitem{kish1965}
 L.~Kish, \emph{Survey Sampling}. New York, NY, USA: Wiley, 1965.
